@@ -40,7 +40,7 @@ $modelDir = '..\.ai-models\faster-whisper-small'
 $weights = Join-Path $modelDir 'model.bin'
 if (-not (Test-Path -LiteralPath $weights)) {
     $partial = "$weights.part"
-    curl.exe --fail --location --continue-at - --retry 2 --output $partial 'https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin?download=true'
+    curl.exe --fail --location --continue-at - --connect-timeout 15 --speed-limit 1024 --speed-time 45 --output $partial 'https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin?download=true'
     if ($LASTEXITCODE -ne 0) { throw 'Загрузка весов прервалась. Частичный файл сохранён.' }
     if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash -ine '3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671') {
         throw 'SHA-256 файла весов отличается от опубликованного.'

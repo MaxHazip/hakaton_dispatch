@@ -42,29 +42,33 @@ export function Shell({ user, stress, onLogout, children, connected = false }: {
   const isSupervisor = user.role === 'supervisor'
   return (
     <div className="app-layout">
-      <aside className="app-sidebar">
+      <header className="app-header">
         <div className="app-brand">
-          <span><Activity size={23} /></span>
+          <span><Activity size={19} /></span>
           <div><strong>Диспетчерская</strong><small>Служба скорой помощи</small></div>
         </div>
-        <nav aria-label="Разделы приложения">
-          {isSupervisor ? (
-            <NavLink to="/supervisor"><Building2 size={19} /><span>Подразделения</span></NavLink>
-          ) : (
-            <>
-              <NavLink to="/dispatcher" end><PhoneCall size={19} /><span>Рабочее место</span></NavLink>
-              <NavLink to="/dispatcher/shield"><HeartPulse size={19} /><span>Эмоциональный щит</span></NavLink>
-            </>
-          )}
+        <nav className="header-nav" aria-label="Разделы приложения">
+          <div className="header-tabs">
+            {isSupervisor ? (
+              <NavLink to="/supervisor"><Building2 size={17} /><span>Подразделения</span></NavLink>
+            ) : (
+              <>
+                <NavLink to="/dispatcher" end><PhoneCall size={17} /><span>Рабочее место</span></NavLink>
+                <NavLink to="/dispatcher/shield"><HeartPulse size={17} /><span>Эмоциональный щит</span></NavLink>
+              </>
+            )}
+          </div>
         </nav>
-        <div className="sidebar-bottom">
+        <div className="header-account">
           <div className="profile">
-            <span className="profile-avatar">{isSupervisor ? <ShieldCheck size={19} /> : <Headphones size={19} />}</span>
+            <span className="profile-avatar">{isSupervisor ? <ShieldCheck size={16} /> : <Headphones size={16} />}</span>
             <div><strong>{user.display_name}</strong><small>{isSupervisor ? 'Супервайзер' : 'Диспетчер'}</small></div>
           </div>
-          <button type="button" className="logout-button" onClick={onLogout}><LogOut size={17} /><span>Выйти</span></button>
+          <button type="button" className="logout-button" aria-label="Выйти" title="Выйти" onClick={onLogout}>
+            <LogOut size={17} aria-hidden="true" />
+          </button>
         </div>
-      </aside>
+      </header>
       <main className="app-main">
         <div className="top-bar">
           <span className="demo-label"><i /> {connected ? 'Учебная система · API' : 'Мок-режим'}</span>

@@ -2,7 +2,16 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Activity, ArrowRight, Headphones, ShieldCheck } from 'lucide-react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
-import { archiveCall, demoSnapshot, demoTurns, demoUsers, initialArchive, mockConfirm, mockUnavailable, startingCall } from './demo'
+import {
+  archiveCall,
+  demoSnapshot,
+  demoTurns,
+  demoUsers,
+  initialArchive,
+  mockConfirm,
+  mockUnavailable,
+  startingCall,
+} from './demo'
 import { Shell } from './Shell'
 import { StressPage } from './Stress'
 import { SupervisorPage } from './Supervisor'
@@ -34,7 +43,15 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
   return (
     <main className="login-shell">
       <section className="login-visual" aria-labelledby="login-brand">
-        <div className="app-brand"><span><Activity size={24} /></span><div><strong>Диспетчерская</strong><small>Служба скорой помощи</small></div></div>
+        <div className="app-brand">
+          <span>
+            <Activity size={24} />
+          </span>
+          <div>
+            <strong>Диспетчерская</strong>
+            <small>Служба скорой помощи</small>
+          </div>
+        </div>
         <div className="login-intro">
           <h1 id="login-brand">Рабочее место диспетчера</h1>
           <p>Вызовы, поддержка разговора и состояние смены.</p>
@@ -42,25 +59,59 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
       </section>
       <section className="login-form-wrap panel" aria-labelledby="login-title">
         <form className="login-form" onSubmit={submit}>
-          <div><h2 id="login-title">Вход в диспетчерскую</h2><p>Выберите роль для учебного просмотра.</p></div>
-          <div className="role-options" aria-label="Учебная роль">
-            <button type="button" aria-pressed={login === 'dispatcher'} onClick={() => chooseRole('dispatcher')}><Headphones size={19} /> Диспетчер</button>
-            <button type="button" aria-pressed={login === 'supervisor'} onClick={() => chooseRole('supervisor')}><ShieldCheck size={19} /> Супервайзер</button>
+          <div>
+            <h2 id="login-title">Вход в диспетчерскую</h2>
+            <p>Выберите роль для учебного просмотра.</p>
           </div>
-          <label>Логин
-            <input autoComplete="username" required value={login} onChange={(event) => {
-              setLogin(event.target.value)
-              setError('')
-            }} />
+          <div className="role-options" aria-label="Учебная роль">
+            <button
+              type="button"
+              aria-pressed={login === 'dispatcher'}
+              onClick={() => chooseRole('dispatcher')}
+            >
+              <Headphones size={19} /> Диспетчер
+            </button>
+            <button
+              type="button"
+              aria-pressed={login === 'supervisor'}
+              onClick={() => chooseRole('supervisor')}
+            >
+              <ShieldCheck size={19} /> Супервайзер
+            </button>
+          </div>
+          <label>
+            Логин
+            <input
+              autoComplete="username"
+              required
+              value={login}
+              onChange={(event) => {
+                setLogin(event.target.value)
+                setError('')
+              }}
+            />
           </label>
-          <label>Пароль
-            <input type="password" autoComplete="current-password" required value={password} onChange={(event) => {
-              setPassword(event.target.value)
-              setError('')
-            }} />
+          <label>
+            Пароль
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value)
+                setError('')
+              }}
+            />
           </label>
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <button className="button button-primary" type="submit">Войти в демо <ArrowRight size={17} /></button>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="button button-primary" type="submit">
+            Войти в демо <ArrowRight size={17} />
+          </button>
         </form>
       </section>
     </main>
@@ -106,7 +157,10 @@ function DispatcherSession({ user, onLogout }: { user: User; onLogout: () => voi
     const record = archiveCall(snapshot)
     if (!record) return
     setSnapshot(record.snapshot)
-    setHistory((items) => [record, ...items.filter((item) => item.card.call_id !== record.card.call_id)])
+    setHistory((items) => [
+      record,
+      ...items.filter((item) => item.card.call_id !== record.card.call_id),
+    ])
     setPlaying(false)
   }
 
@@ -123,17 +177,27 @@ function DispatcherSession({ user, onLogout }: { user: User; onLogout: () => voi
   return (
     <Shell user={user} stress={stressTimeline[stressIndex]} onLogout={onLogout}>
       <Routes>
-        <Route index element={
-          <Workspace
-            key={resetVersion} snapshot={snapshot} history={history} reviewed={reviewed} playing={playing && hasNext}
-            onTogglePlaying={() => setPlaying((value) => !value)} onNextTurn={nextTurn}
-            onConfirm={confirm} onFinish={finish} onReset={reset}
-            onFailAnalysis={() => {
-              setPlaying(false)
-              setSnapshot(mockUnavailable)
-            }}
-          />
-        } />
+        <Route
+          index
+          element={
+            <Workspace
+              key={resetVersion}
+              snapshot={snapshot}
+              history={history}
+              reviewed={reviewed}
+              playing={playing && hasNext}
+              onTogglePlaying={() => setPlaying((value) => !value)}
+              onNextTurn={nextTurn}
+              onConfirm={confirm}
+              onFinish={finish}
+              onReset={reset}
+              onFailAnalysis={() => {
+                setPlaying(false)
+                setSnapshot(mockUnavailable)
+              }}
+            />
+          }
+        />
         <Route path="shield" element={<StressPage index={stressIndex} onNext={nextStress} />} />
         <Route path="*" element={<Navigate to="/dispatcher" replace />} />
       </Routes>
@@ -163,13 +227,32 @@ export function MockApp() {
 
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to={home} replace /> : <Login onLogin={signIn} />} />
-      <Route path="/dispatcher/*" element={user?.role === 'dispatcher'
-        ? <DispatcherSession user={user} onLogout={signOut} />
-        : <Navigate to={home} replace />} />
-      <Route path="/supervisor" element={user?.role === 'supervisor'
-        ? <Shell user={user} onLogout={signOut}><SupervisorPage /></Shell>
-        : <Navigate to={home} replace />} />
+      <Route
+        path="/login"
+        element={user ? <Navigate to={home} replace /> : <Login onLogin={signIn} />}
+      />
+      <Route
+        path="/dispatcher/*"
+        element={
+          user?.role === 'dispatcher' ? (
+            <DispatcherSession user={user} onLogout={signOut} />
+          ) : (
+            <Navigate to={home} replace />
+          )
+        }
+      />
+      <Route
+        path="/supervisor"
+        element={
+          user?.role === 'supervisor' ? (
+            <Shell user={user} onLogout={signOut}>
+              <SupervisorPage />
+            </Shell>
+          ) : (
+            <Navigate to={home} replace />
+          )
+        }
+      />
       <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>
   )

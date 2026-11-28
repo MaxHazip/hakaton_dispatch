@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Bell, Building2, Check, Monitor, PhoneCall, Users, Waves } from 'lucide-react'
 import { PageHeader, PanelHeading, ZoneBadge, zoneNames } from './Shell'
 import { demoDepartments, demoRoster } from './stressDemo'
+import { ShiftChart } from './ShiftChart'
+import { departmentTrend } from './departmentTrend'
 import type { Dashboard, DepartmentSummary, Zone } from './types/contracts'
 
 const zoneKeys = {
@@ -44,6 +46,7 @@ export function SupervisorPage({ liveDashboard, onAcknowledge }: { liveDashboard
         <div className="panel metric"><PhoneCall size={21} /><span>Вызовы за смену</span><strong>{calls}</strong></div>
         <div className="panel metric"><Bell size={21} /><span>Новые оповещения</span><strong>{unread}</strong></div>
       </div>
+      <ShiftChart key={department} points={departmentTrend(selected.map(({ dashboard }) => dashboard))} title={liveDashboard ? 'Нагрузка подразделения за 12 часов' : 'Нагрузка за смену'} caption={liveDashboard ? 'Средний индекс из API; скрытые значения не отображаются' : 'Средний учебный индекс · синтетические данные'} showPeaks />
       <div className="supervisor-grid">
         <section className="panel">
           <PanelHeading icon={<Waves size={21} />} title="Распределение по зонам" caption={`Сводка по ${covered} из ${total} сотрудников на смене`} />

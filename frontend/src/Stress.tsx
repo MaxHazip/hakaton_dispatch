@@ -1,53 +1,10 @@
-import { useState } from 'react'
-import { Activity, AudioLines, Clock3, Gauge, HeartPulse, Hourglass, PhoneCall, Play, TrendingUp } from 'lucide-react'
+import { Activity, AudioLines, Clock3, Gauge, HeartPulse, Hourglass, PhoneCall, Play } from 'lucide-react'
 import { PageHeader, PanelHeading, ZoneBadge, zoneNames } from './Shell'
+import { ShiftChart } from './ShiftChart'
 import { demoSpeechSignals, demoWorkload, stressTimeline } from './stressDemo'
 import type { StressPoint } from './types/contracts'
 
 const formatTime = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' })
-
-function ShiftChart({ points }: { points: StressPoint[] }) {
-  const [selection, setSelection] = useState<number | null>(null)
-  const peak = points.reduce((best, point, index) =>
-    (point.result.score ?? -1) > (points[best].result.score ?? -1) ? index : best, 0)
-  const selected = Math.min(selection ?? points.length - 1, points.length - 1)
-  const activePoint = points[selected]
-  const x = (index: number) => 36 + index * 560 / Math.max(1, points.length - 1)
-  const y = (score: number) => 164 - score * 1.48
-  const path = points.map(({ result }, index) => {
-    if (result.score === null) return ''
-    const command = index > 0 && points[index - 1].result.score !== null ? 'L' : 'M'
-    return `${command}${x(index)} ${y(result.score)}`
-  }).join(' ')
-
-  return (
-    <section className="panel trend-panel">
-      <PanelHeading icon={<TrendingUp size={21} />} title="Нагрузка за смену" caption="Показатель от 0 до 100" />
-      <div className="trend-summary">
-        <span><b>Пик {points[peak].result.score ?? '—'}</b> · {formatTime.format(new Date(points[peak].measured_at))}</span>
-        <span aria-live="polite">{formatTime.format(new Date(activePoint.measured_at))} · {activePoint.result.score === null ? 'Нет оценки' : `${activePoint.result.score} / 100`}</span>
-      </div>
-      <svg className="shift-chart" viewBox="0 0 612 182" role="img" aria-label="График изменения нагрузки. Выберите измерение под графиком.">
-        {[100, 75, 50, 25, 0].map((value) => (
-          <g key={value}><line x1="36" y1={y(value)} x2="596" y2={y(value)} /><text x="27" y={y(value) + 4} textAnchor="end">{value}</text></g>
-        ))}
-        <path d={path} className="trend-line" />
-        {points.map(({ result, measured_at }, index) => result.score !== null && (
-          <circle key={measured_at} cx={x(index)} cy={y(result.score)} r={index === selected ? 6 : 4}
-            className={index === peak ? 'peak-dot' : 'trend-dot'} />
-        ))}
-      </svg>
-      <div className="trend-times" aria-label="Измерения по времени">
-        {points.map((point, index) => (
-          <button key={point.measured_at} type="button" aria-pressed={index === selected} onClick={() => setSelection(index)}
-            title={point.result.score === null ? 'Нет оценки' : `${point.result.score} из 100`}>
-            {formatTime.format(new Date(point.measured_at))}
-          </button>
-        ))}
-      </div>
-    </section>
-  )
-}
 
 export function StressPage({ index, onNext, livePoints }: { index: number; onNext: () => void; livePoints?: StressPoint[] }) {
   const points = livePoints ?? stressTimeline.slice(0, index + 1)
@@ -80,7 +37,7 @@ export function StressPage({ index, onNext, livePoints }: { index: number; onNex
           <div className="gauge-label"><ZoneBadge zone={result.zone} /></div>
           <p className="gauge-caption"><Clock3 size={14} /> Обновлено в {formatTime.format(new Date(point.measured_at))}</p>
         </section>
-        <ShiftChart points={points} />
+        <ShiftChart points={points.map(({ measured_at, result }) => ({ measuredAt: measured_at, score: result.score }))} />
         <section className="panel">
           <PanelHeading icon={<Activity size={20} />} title="Что повлияло" caption="Причины изменения показателя" />
           <ul className="factor-list">

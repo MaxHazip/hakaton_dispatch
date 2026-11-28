@@ -1,0 +1,94 @@
+{
+  "type": "call.snapshot",
+  "data": {
+    "call": {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "shift_id": "00000000-0000-4000-8000-000000000003",
+      "dispatcher_id": "00000000-0000-4000-8000-000000000001",
+      "status": "active",
+      "source": "demo_replay",
+      "started_at": "2026-11-28T08:10:00Z",
+      "ended_at": null,
+      "confirmed_priority": null
+    },
+    "revision": 3,
+    "transcript_revision": 2,
+    "analysis_revision": 1,
+    "analyzed_transcript_revision": 2,
+    "analysis_input_revision": 2,
+    "analyzed_input_revision": 2,
+    "speech_status": "open",
+    "contact": {
+      "callback_phone": null,
+      "location": null
+    },
+    "transcript": [
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "speaker": "caller",
+        "text": "Моему отцу 65 лет, у него боль в груди.",
+        "start_ms": 0,
+        "end_ms": 3000,
+        "confidence": 0.93
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "speaker": "dispatcher",
+        "text": "Уточните, пожалуйста, адрес.",
+        "start_ms": 3200,
+        "end_ms": 5100,
+        "confidence": 0.95
+      }
+    ],
+    "facts": [
+      {
+        "code": "age",
+        "status": "known",
+        "value": 65,
+        "unit": "years",
+        "source": "ai",
+        "evidence_segment_ids": [
+          "00000000-0000-4000-8000-000000000005"
+        ]
+      },
+      {
+        "code": "chest_pain",
+        "status": "known",
+        "value": true,
+        "unit": null,
+        "source": "ai",
+        "evidence_segment_ids": [
+          "00000000-0000-4000-8000-000000000005"
+        ]
+      },
+      {
+        "code": "shortness_of_breath",
+        "status": "unknown",
+        "value": null,
+        "unit": null,
+        "source": "ai",
+        "evidence_segment_ids": []
+      }
+    ],
+    "questions": [
+      {
+        "id": "q_location",
+        "text": "Уточните адрес вызова.",
+        "fact_code": "location",
+        "status": "unanswered"
+      }
+    ],
+    "suggestion": {
+      "status": "insufficient_data",
+      "priority": null,
+      "reasons": [
+        "Демонстрационный протокол не подтверждён специалистом."
+      ],
+      "evidence_segment_ids": [
+        "00000000-0000-4000-8000-000000000005"
+      ],
+      "protocol_version": "demo-unvalidated-v1"
+    },
+    "decision": null
+  }
+}

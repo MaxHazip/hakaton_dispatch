@@ -1,0 +1,375 @@
+{
+  "$defs": {
+    "Alert": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "department_id": {
+          "format": "uuid",
+          "title": "Department Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "new",
+            "acknowledged"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "kind": {
+          "const": "department_overload",
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "acknowledged_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Acknowledged At"
+        }
+      },
+      "required": [
+        "id",
+        "department_id",
+        "created_at",
+        "status",
+        "kind",
+        "message"
+      ],
+      "title": "Alert",
+      "type": "object"
+    },
+    "Dashboard": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "summary": {
+          "$ref": "#/$defs/DepartmentSummary"
+        },
+        "history": {
+          "items": {
+            "$ref": "#/$defs/DepartmentPoint"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "alerts": {
+          "items": {
+            "$ref": "#/$defs/Alert"
+          },
+          "title": "Alerts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "revision",
+        "summary",
+        "history",
+        "alerts"
+      ],
+      "title": "Dashboard",
+      "type": "object"
+    },
+    "DepartmentPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "measured_at": {
+          "format": "date-time",
+          "title": "Measured At",
+          "type": "string"
+        },
+        "mean_score": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Score"
+        },
+        "suppressed": {
+          "title": "Suppressed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "measured_at",
+        "mean_score",
+        "suppressed"
+      ],
+      "title": "DepartmentPoint",
+      "type": "object"
+    },
+    "DepartmentSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "department_id": {
+          "format": "uuid",
+          "title": "Department Id",
+          "type": "string"
+        },
+        "measured_at": {
+          "format": "date-time",
+          "title": "Measured At",
+          "type": "string"
+        },
+        "active_dispatchers": {
+          "minimum": 0,
+          "title": "Active Dispatchers",
+          "type": "integer"
+        },
+        "calls_this_shift_total": {
+          "minimum": 0,
+          "title": "Calls This Shift Total",
+          "type": "integer"
+        },
+        "green_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Green Count"
+        },
+        "yellow_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Yellow Count"
+        },
+        "red_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Red Count"
+        },
+        "unknown_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unknown Count"
+        },
+        "mean_score": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Score"
+        },
+        "suppressed": {
+          "title": "Suppressed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "department_id",
+        "measured_at",
+        "active_dispatchers",
+        "calls_this_shift_total",
+        "green_count",
+        "yellow_count",
+        "red_count",
+        "unknown_count",
+        "mean_score",
+        "suppressed"
+      ],
+      "title": "DepartmentSummary",
+      "type": "object"
+    },
+    "ErrorBody": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "details": {
+          "items": {
+            "$ref": "#/$defs/ErrorItem"
+          },
+          "title": "Details",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorBody",
+      "type": "object"
+    },
+    "ErrorItem": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "message"
+      ],
+      "title": "ErrorItem",
+      "type": "object"
+    },
+    "WSAuthed": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "auth.ok",
+          "default": "auth.ok",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WSAuthed",
+      "type": "object"
+    },
+    "WSDashboard": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "dashboard.snapshot",
+          "default": "dashboard.snapshot",
+          "title": "Type",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Dashboard"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "WSDashboard",
+      "type": "object"
+    },
+    "WSError": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "error",
+          "default": "error",
+          "title": "Type",
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorBody"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "title": "WSError",
+      "type": "object"
+    },
+    "WSPong": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "pong",
+          "default": "pong",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WSPong",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "auth.ok": "#/$defs/WSAuthed",
+      "dashboard.snapshot": "#/$defs/WSDashboard",
+      "error": "#/$defs/WSError",
+      "pong": "#/$defs/WSPong"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/WSAuthed"
+    },
+    {
+      "$ref": "#/$defs/WSError"
+    },
+    {
+      "$ref": "#/$defs/WSPong"
+    },
+    {
+      "$ref": "#/$defs/WSDashboard"
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

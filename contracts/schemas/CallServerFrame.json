@@ -1,0 +1,771 @@
+{
+  "$defs": {
+    "CallDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/CallSummary"
+        },
+        "revision": {
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "transcript_revision": {
+          "minimum": 0,
+          "title": "Transcript Revision",
+          "type": "integer"
+        },
+        "analysis_revision": {
+          "minimum": 0,
+          "title": "Analysis Revision",
+          "type": "integer"
+        },
+        "analyzed_transcript_revision": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Analyzed Transcript Revision"
+        },
+        "analysis_input_revision": {
+          "minimum": 0,
+          "title": "Analysis Input Revision",
+          "type": "integer"
+        },
+        "analyzed_input_revision": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Analyzed Input Revision"
+        },
+        "speech_status": {
+          "enum": [
+            "open",
+            "draining",
+            "complete",
+            "failed"
+          ],
+          "title": "Speech Status",
+          "type": "string"
+        },
+        "contact": {
+          "$ref": "#/$defs/Contact"
+        },
+        "transcript": {
+          "items": {
+            "$ref": "#/$defs/TranscriptSegment"
+          },
+          "title": "Transcript",
+          "type": "array"
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Facts",
+          "type": "array"
+        },
+        "questions": {
+          "items": {
+            "$ref": "#/$defs/Question"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "suggestion": {
+          "$ref": "#/$defs/TriageSuggestion"
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TriageDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "call",
+        "revision",
+        "transcript_revision",
+        "analysis_revision",
+        "analysis_input_revision",
+        "speech_status",
+        "contact",
+        "transcript",
+        "facts",
+        "questions",
+        "suggestion"
+      ],
+      "title": "CallDetail",
+      "type": "object"
+    },
+    "CallSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "shift_id": {
+          "format": "uuid",
+          "title": "Shift Id",
+          "type": "string"
+        },
+        "dispatcher_id": {
+          "format": "uuid",
+          "title": "Dispatcher Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "completed",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "dual_channel",
+            "demo_replay",
+            "manual"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ended At"
+        },
+        "confirmed_priority": {
+          "anyOf": [
+            {
+              "enum": [
+                "green",
+                "yellow",
+                "red"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirmed Priority"
+        }
+      },
+      "required": [
+        "id",
+        "shift_id",
+        "dispatcher_id",
+        "status",
+        "source",
+        "started_at"
+      ],
+      "title": "CallSummary",
+      "type": "object"
+    },
+    "Contact": {
+      "additionalProperties": false,
+      "properties": {
+        "callback_phone": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Callback Phone"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        }
+      },
+      "title": "Contact",
+      "type": "object"
+    },
+    "ErrorBody": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "details": {
+          "items": {
+            "$ref": "#/$defs/ErrorItem"
+          },
+          "title": "Details",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorBody",
+      "type": "object"
+    },
+    "ErrorItem": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "message"
+      ],
+      "title": "ErrorItem",
+      "type": "object"
+    },
+    "Fact": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "known",
+            "unknown",
+            "conflict"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Pressure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "source": {
+          "enum": [
+            "ai",
+            "dispatcher"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "evidence_segment_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Segment Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "status",
+        "value",
+        "source"
+      ],
+      "title": "Fact",
+      "type": "object"
+    },
+    "NextSeq": {
+      "additionalProperties": false,
+      "properties": {
+        "caller": {
+          "minimum": 0,
+          "title": "Caller",
+          "type": "integer"
+        },
+        "dispatcher": {
+          "minimum": 0,
+          "title": "Dispatcher",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "caller",
+        "dispatcher"
+      ],
+      "title": "NextSeq",
+      "type": "object"
+    },
+    "Pressure": {
+      "additionalProperties": false,
+      "properties": {
+        "systolic": {
+          "exclusiveMinimum": 0,
+          "title": "Systolic",
+          "type": "integer"
+        },
+        "diastolic": {
+          "exclusiveMinimum": 0,
+          "title": "Diastolic",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "systolic",
+        "diastolic"
+      ],
+      "title": "Pressure",
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "fact_code": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Fact Code",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "unanswered",
+            "answered",
+            "needs_review"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "fact_code",
+        "status"
+      ],
+      "title": "Question",
+      "type": "object"
+    },
+    "TranscriptSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "speaker": {
+          "enum": [
+            "caller",
+            "dispatcher"
+          ],
+          "title": "Speaker",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "id",
+        "speaker",
+        "text",
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "TranscriptSegment",
+      "type": "object"
+    },
+    "TriageDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "priority": {
+          "enum": [
+            "green",
+            "yellow",
+            "red"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "decided_at": {
+          "format": "date-time",
+          "title": "Decided At",
+          "type": "string"
+        },
+        "decided_by": {
+          "format": "uuid",
+          "title": "Decided By",
+          "type": "string"
+        },
+        "reviewed_analysis_revision": {
+          "minimum": 0,
+          "title": "Reviewed Analysis Revision",
+          "type": "integer"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "priority",
+        "decided_at",
+        "decided_by",
+        "reviewed_analysis_revision",
+        "reason"
+      ],
+      "title": "TriageDecision",
+      "type": "object"
+    },
+    "TriageSuggestion": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "ready",
+            "insufficient_data",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "enum": [
+                "green",
+                "yellow",
+                "red"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priority"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "evidence_segment_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Segment Ids",
+          "type": "array"
+        },
+        "protocol_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Protocol Version"
+        }
+      },
+      "required": [
+        "status",
+        "priority"
+      ],
+      "title": "TriageSuggestion",
+      "type": "object"
+    },
+    "WSAck": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "audio.ack",
+          "default": "audio.ack",
+          "title": "Type",
+          "type": "string"
+        },
+        "speaker": {
+          "enum": [
+            "caller",
+            "dispatcher"
+          ],
+          "title": "Speaker",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "next_seq": {
+          "minimum": 0,
+          "title": "Next Seq",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "speaker",
+        "seq",
+        "next_seq"
+      ],
+      "title": "WSAck",
+      "type": "object"
+    },
+    "WSAuthed": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "auth.ok",
+          "default": "auth.ok",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WSAuthed",
+      "type": "object"
+    },
+    "WSCallReady": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "call.ready",
+          "default": "call.ready",
+          "title": "Type",
+          "type": "string"
+        },
+        "call_id": {
+          "format": "uuid",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "next_seq": {
+          "$ref": "#/$defs/NextSeq"
+        }
+      },
+      "required": [
+        "call_id",
+        "next_seq"
+      ],
+      "title": "WSCallReady",
+      "type": "object"
+    },
+    "WSCallSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "call.snapshot",
+          "default": "call.snapshot",
+          "title": "Type",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/CallDetail"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "WSCallSnapshot",
+      "type": "object"
+    },
+    "WSError": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "error",
+          "default": "error",
+          "title": "Type",
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorBody"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "title": "WSError",
+      "type": "object"
+    },
+    "WSPong": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "pong",
+          "default": "pong",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WSPong",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "audio.ack": "#/$defs/WSAck",
+      "auth.ok": "#/$defs/WSAuthed",
+      "call.ready": "#/$defs/WSCallReady",
+      "call.snapshot": "#/$defs/WSCallSnapshot",
+      "error": "#/$defs/WSError",
+      "pong": "#/$defs/WSPong"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/WSAuthed"
+    },
+    {
+      "$ref": "#/$defs/WSError"
+    },
+    {
+      "$ref": "#/$defs/WSPong"
+    },
+    {
+      "$ref": "#/$defs/WSCallReady"
+    },
+    {
+      "$ref": "#/$defs/WSAck"
+    },
+    {
+      "$ref": "#/$defs/WSCallSnapshot"
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

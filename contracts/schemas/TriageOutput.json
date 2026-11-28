@@ -1,0 +1,255 @@
+{
+  "$defs": {
+    "Fact": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "known",
+            "unknown",
+            "conflict"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Pressure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "source": {
+          "enum": [
+            "ai",
+            "dispatcher"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "evidence_segment_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Segment Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "status",
+        "value",
+        "source"
+      ],
+      "title": "Fact",
+      "type": "object"
+    },
+    "Pressure": {
+      "additionalProperties": false,
+      "properties": {
+        "systolic": {
+          "exclusiveMinimum": 0,
+          "title": "Systolic",
+          "type": "integer"
+        },
+        "diastolic": {
+          "exclusiveMinimum": 0,
+          "title": "Diastolic",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "systolic",
+        "diastolic"
+      ],
+      "title": "Pressure",
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "fact_code": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Fact Code",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "unanswered",
+            "answered",
+            "needs_review"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "fact_code",
+        "status"
+      ],
+      "title": "Question",
+      "type": "object"
+    },
+    "TriageSuggestion": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "ready",
+            "insufficient_data",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "enum": [
+                "green",
+                "yellow",
+                "red"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priority"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "evidence_segment_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Segment Ids",
+          "type": "array"
+        },
+        "protocol_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Protocol Version"
+        }
+      },
+      "required": [
+        "status",
+        "priority"
+      ],
+      "title": "TriageSuggestion",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "call_id": {
+      "format": "uuid",
+      "title": "Call Id",
+      "type": "string"
+    },
+    "based_on_transcript_revision": {
+      "minimum": 0,
+      "title": "Based On Transcript Revision",
+      "type": "integer"
+    },
+    "based_on_input_revision": {
+      "minimum": 0,
+      "title": "Based On Input Revision",
+      "type": "integer"
+    },
+    "facts": {
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "title": "Facts",
+      "type": "array"
+    },
+    "questions": {
+      "items": {
+        "$ref": "#/$defs/Question"
+      },
+      "title": "Questions",
+      "type": "array"
+    },
+    "suggestion": {
+      "$ref": "#/$defs/TriageSuggestion"
+    }
+  },
+  "required": [
+    "call_id",
+    "based_on_transcript_revision",
+    "based_on_input_revision",
+    "facts",
+    "questions",
+    "suggestion"
+  ],
+  "title": "TriageOutput",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -1,0 +1,136 @@
+{
+  "$defs": {
+    "AudioChunk": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "format": "uuid",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "speaker": {
+          "enum": [
+            "caller",
+            "dispatcher"
+          ],
+          "title": "Speaker",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "pcm_s16le_b64": {
+          "maxLength": 42668,
+          "minLength": 4,
+          "title": "Pcm S16Le B64",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call_id",
+        "speaker",
+        "seq",
+        "start_ms",
+        "pcm_s16le_b64"
+      ],
+      "title": "AudioChunk",
+      "type": "object"
+    },
+    "WSAudio": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "audio.chunk",
+          "default": "audio.chunk",
+          "title": "Type",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/AudioChunk"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "WSAudio",
+      "type": "object"
+    },
+    "WSAudioEnd": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "audio.end",
+          "default": "audio.end",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WSAudioEnd",
+      "type": "object"
+    },
+    "WSAuth": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "auth",
+          "default": "auth",
+          "title": "Type",
+          "type": "string"
+        },
+        "access_token": {
+          "title": "Access Token",
+          "type": "string"
+        }
+      },
+      "required": [
+        "access_token"
+      ],
+      "title": "WSAuth",
+      "type": "object"
+    },
+    "WSPing": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "ping",
+          "default": "ping",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WSPing",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "audio.chunk": "#/$defs/WSAudio",
+      "audio.end": "#/$defs/WSAudioEnd",
+      "auth": "#/$defs/WSAuth",
+      "ping": "#/$defs/WSPing"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/WSAuth"
+    },
+    {
+      "$ref": "#/$defs/WSAudio"
+    },
+    {
+      "$ref": "#/$defs/WSAudioEnd"
+    },
+    {
+      "$ref": "#/$defs/WSPing"
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

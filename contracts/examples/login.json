@@ -1,0 +1,11 @@
+{
+  "access_token": "demo-mock-token-not-a-jwt",
+  "token_type": "bearer",
+  "expires_in": 3600,
+  "user": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "display_name": "Диспетчер Демо",
+    "role": "dispatcher",
+    "department_id": "00000000-0000-4000-8000-000000000002"
+  }
+}

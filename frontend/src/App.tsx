@@ -36,13 +36,8 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
       <section className="login-visual" aria-labelledby="login-brand">
         <div className="app-brand"><span><Activity size={24} /></span><div><strong>Диспетчерская</strong><small>Служба скорой помощи</small></div></div>
         <div className="login-intro">
-          <h1 id="login-brand">Рабочее место диспетчерской СМП</h1>
+          <h1 id="login-brand">Рабочее место диспетчера</h1>
           <p>Вызовы, поддержка разговора и состояние смены.</p>
-        </div>
-        <div className="login-wave" aria-hidden="true">
-          {[20, 32, 49, 28, 61, 90, 69, 36, 57, 110, 84, 43, 67, 33, 51, 25, 14].map((height, index) => (
-            <i key={index} style={{ height: `${height}px` }} />
-          ))}
         </div>
       </section>
       <section className="login-form-wrap panel" aria-labelledby="login-title">

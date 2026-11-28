@@ -30,6 +30,18 @@
 - Проверки. `npm run build` прошёл. В Firefox проверены маршруты ролей, смена подсвеченного вопроса, таймер симуляции, связь факта с репликой, ручное подтверждение при сбое, карточка с историей, график, фильтр подразделений, подтверждение оповещения и мобильная ширина 390 px.
 - Демороли выбираются на `/login`. Серверные сценарии остаются в задачах Ф2–Ф4.
 
+## Визуальная доработка
+
+- Для входа добавлен портрет диспетчера, сгенерированный встроенным `imagegen`. WebP входит в сборку. [Изображение](../../frontend/src/assets/dispatch-portrait.webp)
+- На рабочих экранах уточнены фон, навигация, выделение следующего вопроса и визуальное разделение реплик. Базовая версия для возврата — коммит `5bf8c37`.
+
+<details>
+<summary>Промпт портрета</summary>
+
+Photorealistic editorial photograph for the login screen of a Russian emergency medical dispatch web app. Portrait-oriented composition, a calm focused adult woman with a simple call-centre headset in a modern medical dispatch office, candid three-quarter view, framed from the chest. Place her face near the center-right, about 40% from the top. Other screens and a window softly blurred. Muted azure, deep navy and warm natural skin tones, restrained documentary realism, soft morning light. Leave dark quiet space at the top and bottom for separate UI lettering. No text, numbers, logos or readable screens in the image.
+
+</details>
+
 ## Локальный запуск
 
 ```bash

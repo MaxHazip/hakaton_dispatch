@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 import wave
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import ExitStack, suppress
 from importlib.metadata import version
 from pathlib import Path
@@ -124,7 +124,11 @@ def assess_replay(reference: list[ReferenceTurn], observed: list[ObservedSegment
     )
 
 
-async def replay(port: SpeechPort) -> list[ObservedSegment]:
+async def replay(
+    port: SpeechPort, *, on_batch: Callable[[SpeechBatch], None] | None = None, silence_tail_ms: int = 0,
+) -> list[ObservedSegment]:
+    if silence_tail_ms < 0 or silence_tail_ms % CHUNK_MS:
+        raise ValueError("Silence tail must consist of whole 500 ms chunks")
     call_id = uuid4()
     observed: list[ObservedSegment] = []
     chunk_frames = SAMPLE_RATE * CHUNK_MS // 1000
@@ -147,17 +151,20 @@ async def replay(port: SpeechPort) -> list[ObservedSegment]:
         def record(batches: Sequence[SpeechBatch]) -> None:
             received_ms = round((perf_counter() - started) * 1000, 1)
             for batch in batches:
+                if on_batch is not None:
+                    on_batch(batch)
                 observed.extend(
                     ObservedSegment(segment=segment, received_ms=received_ms)
                     for segment in batch.final_segments
                 )
 
         try:
-            for seq in range(total_frames // chunk_frames):
+            track_chunks = total_frames // chunk_frames
+            for seq in range(track_chunks + silence_tail_ms // CHUNK_MS):
                 start_ms = seq * CHUNK_MS
                 await asyncio.sleep(max(0, started + (start_ms + CHUNK_MS) / 1000 - perf_counter()))
                 for speaker, track in tracks.items():
-                    pcm = track.readframes(chunk_frames)
+                    pcm = track.readframes(chunk_frames) if seq < track_chunks else bytes(2 * chunk_frames)
                     chunk = AudioChunk(
                         call_id=call_id,
                         speaker=speaker,

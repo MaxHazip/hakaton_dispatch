@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
 
-app = FastAPI(title="Конференции.РФ")
+app = FastAPI(title="Диспетчер")
 
 @app.get(path="/")
 async def test():

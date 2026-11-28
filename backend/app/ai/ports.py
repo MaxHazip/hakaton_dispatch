@@ -1,0 +1,19 @@
+"""AI ports: implement adapters in backend/app/ai/."""
+from typing import Protocol, Sequence
+from uuid import UUID
+from backend.app.schemas.models import AudioChunk, SpeechBatch, TriageInput, TriageOutput, StressInput, StressResult
+
+class SpeechPort(Protocol):
+    async def open(self, call_id: UUID) -> None: ...
+    async def push(self, chunk: AudioChunk) -> Sequence[SpeechBatch]: ...
+    async def flush(self, call_id: UUID) -> Sequence[SpeechBatch]: ...
+    async def close(self, call_id: UUID) -> None: ...
+
+class TriagePort(Protocol):
+    async def analyze(self, data: TriageInput) -> TriageOutput: ...
+
+class StressPort(Protocol):
+    async def analyze(self, data: StressInput) -> StressResult: ...
+
+class AIUnavailable(RuntimeError):
+    """Transient AI provider/model failure; backend translates into safe public status."""

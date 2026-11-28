@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "REVISION_CONFLICT",
+    "message": "Данные изменились. Обновите карточку.",
+    "retryable": true,
+    "details": []
+  }
+}

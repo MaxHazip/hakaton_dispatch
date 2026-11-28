@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "WSAuth": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "auth",
+          "default": "auth",
+          "title": "Type",
+          "type": "string"
+        },
+        "access_token": {
+          "title": "Access Token",
+          "type": "string"
+        }
+      },
+      "required": [
+        "access_token"
+      ],
+      "title": "WSAuth",
+      "type": "object"
+    },
+    "WSPing": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "ping",
+          "default": "ping",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WSPing",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "auth": "#/$defs/WSAuth",
+      "ping": "#/$defs/WSPing"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/WSAuth"
+    },
+    {
+      "$ref": "#/$defs/WSPing"
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

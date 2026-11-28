@@ -1,0 +1,295 @@
+{
+  "$defs": {
+    "ErrorBody": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "details": {
+          "items": {
+            "$ref": "#/$defs/ErrorItem"
+          },
+          "title": "Details",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorBody",
+      "type": "object"
+    },
+    "ErrorItem": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "message"
+      ],
+      "title": "ErrorItem",
+      "type": "object"
+    },
+    "PersonalStress": {
+      "additionalProperties": false,
+      "properties": {
+        "shift_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Shift Id"
+        },
+        "current": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StressPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shift_id",
+        "current",
+        "revision"
+      ],
+      "title": "PersonalStress",
+      "type": "object"
+    },
+    "StressFactor": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "contribution": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Contribution",
+          "type": "number"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "contribution",
+        "explanation"
+      ],
+      "title": "StressFactor",
+      "type": "object"
+    },
+    "StressPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "measured_at": {
+          "format": "date-time",
+          "title": "Measured At",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/StressResult"
+        }
+      },
+      "required": [
+        "measured_at",
+        "result"
+      ],
+      "title": "StressPoint",
+      "type": "object"
+    },
+    "StressResult": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ready",
+            "insufficient_data",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "zone": {
+          "enum": [
+            "green",
+            "yellow",
+            "red",
+            "unknown"
+          ],
+          "title": "Zone",
+          "type": "string"
+        },
+        "factors": {
+          "items": {
+            "$ref": "#/$defs/StressFactor"
+          },
+          "title": "Factors",
+          "type": "array"
+        },
+        "method_version": {
+          "title": "Method Version",
+          "type": "string"
+        },
+        "quality": {
+          "enum": [
+            "good",
+            "low",
+            "unavailable"
+          ],
+          "title": "Quality",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "score",
+        "zone",
+        "method_version",
+        "quality"
+      ],
+      "title": "StressResult",
+      "type": "object"
+    },
+    "WSAuthed": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "auth.ok",
+          "default": "auth.ok",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WSAuthed",
+      "type": "object"
+    },
+    "WSError": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "error",
+          "default": "error",
+          "title": "Type",
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorBody"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "title": "WSError",
+      "type": "object"
+    },
+    "WSPong": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "pong",
+          "default": "pong",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WSPong",
+      "type": "object"
+    },
+    "WSStress": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "stress.updated",
+          "default": "stress.updated",
+          "title": "Type",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PersonalStress"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "WSStress",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "auth.ok": "#/$defs/WSAuthed",
+      "error": "#/$defs/WSError",
+      "pong": "#/$defs/WSPong",
+      "stress.updated": "#/$defs/WSStress"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/WSAuthed"
+    },
+    {
+      "$ref": "#/$defs/WSError"
+    },
+    {
+      "$ref": "#/$defs/WSPong"
+    },
+    {
+      "$ref": "#/$defs/WSStress"
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -1,0 +1,23 @@
+{
+  "dispatcher_id": "00000000-0000-4000-8000-000000000001",
+  "workload": {
+    "shift_id": "00000000-0000-4000-8000-000000000003",
+    "measured_at": "2026-11-28T08:10:00Z",
+    "shift_elapsed_seconds": 600,
+    "calls_last_60m": 4,
+    "calls_this_shift": 4,
+    "active_call_seconds": 5,
+    "high_priority_calls_last_60m": 1
+  },
+  "acoustics": {
+    "window_start_ms": 0,
+    "window_end_ms": 5100,
+    "voiced_seconds": 1.5,
+    "speech_rate_wpm": 110.0,
+    "pitch_median_hz": 135.0,
+    "rms_dbfs": -22.0,
+    "pause_ratio": 0.45,
+    "quality": "low"
+  },
+  "baseline": null
+}

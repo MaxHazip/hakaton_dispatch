@@ -1,0 +1,253 @@
+{
+  "$defs": {
+    "AcousticFeatures": {
+      "additionalProperties": false,
+      "properties": {
+        "window_start_ms": {
+          "minimum": 0,
+          "title": "Window Start Ms",
+          "type": "integer"
+        },
+        "window_end_ms": {
+          "minimum": 0,
+          "title": "Window End Ms",
+          "type": "integer"
+        },
+        "voiced_seconds": {
+          "minimum": 0,
+          "title": "Voiced Seconds",
+          "type": "number"
+        },
+        "speech_rate_wpm": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speech Rate Wpm"
+        },
+        "pitch_median_hz": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pitch Median Hz"
+        },
+        "rms_dbfs": {
+          "anyOf": [
+            {
+              "maximum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rms Dbfs"
+        },
+        "pause_ratio": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pause Ratio"
+        },
+        "quality": {
+          "enum": [
+            "good",
+            "low",
+            "unavailable"
+          ],
+          "title": "Quality",
+          "type": "string"
+        }
+      },
+      "required": [
+        "window_start_ms",
+        "window_end_ms",
+        "voiced_seconds",
+        "quality"
+      ],
+      "title": "AcousticFeatures",
+      "type": "object"
+    },
+    "Baseline": {
+      "additionalProperties": false,
+      "properties": {
+        "speech_rate_wpm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speech Rate Wpm"
+        },
+        "pitch_median_hz": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pitch Median Hz"
+        },
+        "rms_dbfs": {
+          "anyOf": [
+            {
+              "maximum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rms Dbfs"
+        },
+        "pause_ratio": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pause Ratio"
+        },
+        "sample_seconds": {
+          "minimum": 0,
+          "title": "Sample Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sample_seconds"
+      ],
+      "title": "Baseline",
+      "type": "object"
+    },
+    "Workload": {
+      "additionalProperties": false,
+      "properties": {
+        "shift_id": {
+          "format": "uuid",
+          "title": "Shift Id",
+          "type": "string"
+        },
+        "measured_at": {
+          "format": "date-time",
+          "title": "Measured At",
+          "type": "string"
+        },
+        "shift_elapsed_seconds": {
+          "minimum": 0,
+          "title": "Shift Elapsed Seconds",
+          "type": "integer"
+        },
+        "calls_last_60m": {
+          "minimum": 0,
+          "title": "Calls Last 60M",
+          "type": "integer"
+        },
+        "calls_this_shift": {
+          "minimum": 0,
+          "title": "Calls This Shift",
+          "type": "integer"
+        },
+        "active_call_seconds": {
+          "minimum": 0,
+          "title": "Active Call Seconds",
+          "type": "integer"
+        },
+        "high_priority_calls_last_60m": {
+          "minimum": 0,
+          "title": "High Priority Calls Last 60M",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shift_id",
+        "measured_at",
+        "shift_elapsed_seconds",
+        "calls_last_60m",
+        "calls_this_shift",
+        "active_call_seconds",
+        "high_priority_calls_last_60m"
+      ],
+      "title": "Workload",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "dispatcher_id": {
+      "format": "uuid",
+      "title": "Dispatcher Id",
+      "type": "string"
+    },
+    "workload": {
+      "$ref": "#/$defs/Workload"
+    },
+    "acoustics": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AcousticFeatures"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "baseline": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Baseline"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "dispatcher_id",
+    "workload"
+  ],
+  "title": "StressInput",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

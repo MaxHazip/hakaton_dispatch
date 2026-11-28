@@ -99,7 +99,10 @@ class E5Encoder:
 
         options = ort.SessionOptions()
         options.intra_op_num_threads = 4
-        self._session = ort.InferenceSession(str(model_dir / "model_qint8_avx512_vnni.onnx"), options,
+        model_path = model_dir / "model_qint8_avx512_vnni.onnx"
+        if not model_path.is_file():
+            model_path = model_dir / "onnx" / model_path.name
+        self._session = ort.InferenceSession(str(model_path), options,
                                              providers=["CPUExecutionProvider"])
         self._tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
         self._tokenizer.enable_truncation(max_length=512)

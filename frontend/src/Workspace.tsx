@@ -153,7 +153,7 @@ function DecisionForm({ snapshot, reviewed, onConfirm, onFinish }: {
       )}
       {active && (
         <form className="decision-form" onSubmit={submit}>
-          <label>Категория
+          <label>Срочность
             <select required value={priority} onChange={(event) => setPriority(event.target.value as Priority | '')}>
               <option value="" disabled>Выберите срочность</option>
               <option value="green">Зелёная</option><option value="yellow">Жёлтая</option><option value="red">Красная</option>

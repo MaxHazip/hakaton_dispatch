@@ -24,8 +24,8 @@ class DemoCredential:
     password: str = field(repr=False)
 
 
-async def seed_demo(session: AsyncSession) -> list[DemoCredential]:
-    """Caller owns the transaction; never change existing account credentials."""
+async def seed_demo(session: AsyncSession, *, reset_passwords: bool = False) -> list[DemoCredential]:
+    """Caller owns the transaction; existing credentials change only by explicit opt-in."""
     await session.execute(insert(Department).values(name=DEPARTMENT_NAME).on_conflict_do_nothing(index_elements=[Department.name]))
     department = await session.scalar(select(Department).where(Department.name == DEPARTMENT_NAME))
     if department is None:
@@ -47,15 +47,19 @@ async def seed_demo(session: AsyncSession) -> list[DemoCredential]:
             existing = await session.scalar(select(User).where(User.login == login))
         if existing is None or existing.department_id != department.id or existing.role != role:
             raise RuntimeError(f"Demo login {login} is already assigned to a different account")
+        if reset_passwords:
+            password = token_urlsafe(18)
+            existing.password_hash = await asyncio.to_thread(hash_password, password)
+            created.append(DemoCredential(login, password))
     return created
 
 
-async def main() -> None:
+async def main(reset_passwords: bool = False) -> None:
     try:
         async with async_session_maker.begin() as session:
-            created = await seed_demo(session)
+            created = await seed_demo(session, reset_passwords=reset_passwords)
         if created:
-            print("New synthetic accounts (passwords shown once; store securely):")
+            print("Synthetic account credentials (passwords shown once; store securely):")
             for credential in created:
                 print(f"{credential.login}: {credential.password}")
         else:
@@ -67,6 +71,8 @@ async def main() -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="Confirm this is a local synthetic demo database")
-    if not parser.parse_args().demo:
+    parser.add_argument("--reset-passwords", action="store_true", help="Explicitly rotate credentials for all synthetic demo accounts")
+    args = parser.parse_args()
+    if not args.demo:
         parser.error("Use --demo only for a synthetic demonstration database")
-    asyncio.run(main())
+    asyncio.run(main(args.reset_passwords))

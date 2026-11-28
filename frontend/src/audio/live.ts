@@ -11,7 +11,7 @@ interface BaseOptions {
   onSnapshot(detail: CallDetail): void
   onError(message: string): void
 }
-type Options = BaseOptions & ({ devices: Record<Speaker, string>; replay?: never } | { replay: Record<Speaker, ArrayBuffer>; devices?: never })
+type Options = BaseOptions & ({ devices: Record<Speaker, string>; replay?: never; callerOnly?: never } | { replay: Record<Speaker, ArrayBuffer>; devices?: never; callerOnly?: never } | { callerOnly: string; devices?: never; replay?: never })
 
 function base64(buffer: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(buffer)))
@@ -19,7 +19,8 @@ function base64(buffer: ArrayBuffer): string {
 
 /** Two distinct microphones, one authenticated socket, independent channel counters. */
 export async function startLiveCapture(options: Options): Promise<LiveCapture> {
-  const speakers: Speaker[] = ['caller', 'dispatcher']
+  const speakers: Speaker[] = options.callerOnly !== undefined ? ['caller'] : ['caller', 'dispatcher']
+  if (options.callerOnly !== undefined && !options.callerOnly) throw Error('Выберите микрофон заявителя')
   if (options.devices && (!options.devices.caller || !options.devices.dispatcher || options.devices.caller === options.devices.dispatcher)) {
     throw new Error('Выберите два разных микрофона')
   }
@@ -88,9 +89,10 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     if (!disposed) replayTimer = setTimeout(replayNext, length / 32)
   }
   try {
-    if (options.devices) {
+    if (options.devices || options.callerOnly !== undefined) {
     for (const speaker of speakers) {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: options.devices[speaker] }, channelCount: 1 } })
+      const deviceId = options.callerOnly ?? options.devices![speaker]
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, channelCount: 1 } })
       if (disposed) { stream.getTracks().forEach(track => track.stop()); throw new Error('Захват аудио прерван') }
       microphones.push(stream)
       stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => fail('Микрофон отключён; проверьте состояние вызова')))

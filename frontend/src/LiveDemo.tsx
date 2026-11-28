@@ -4,6 +4,7 @@ import type { CallDetail, Shift } from './types/contracts'
 import { startLiveCapture } from './audio/live'
 import type { LiveCapture } from './audio/live'
 import { readPcmWav } from './audio/wav'
+import { discoverAudioInputs, microphoneError } from './audio/devices'
 
 async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
@@ -22,7 +23,7 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [callerDevice, setCallerDevice] = useState('')
   const [dispatcherDevice, setDispatcherDevice] = useState('')
-  const [mode, setMode] = useState<'live' | 'wav' | 'manual'>('live')
+  const [mode, setMode] = useState<'live' | 'caller_only' | 'wav' | 'manual'>('live')
   const [callerWav, setCallerWav] = useState<File | null>(null)
   const [dispatcherWav, setDispatcherWav] = useState<File | null>(null)
   const capture = useRef<LiveCapture | null>(null)
@@ -45,10 +46,10 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
       const call = await request<CallDetail>('/calls', token, { source: mode === 'manual' ? 'manual' : mode === 'wav' ? 'demo_replay' : 'dual_channel' })
       setDetail(call)
       if (mode === 'manual') return
-      capture.current = await startLiveCapture({ token, callId: call.call.id, ...(replay ? { replay } : { devices: { caller: callerDevice, dispatcher: dispatcherDevice } }),
+      capture.current = await startLiveCapture({ token, callId: call.call.id, ...(replay ? { replay } : mode === 'caller_only' ? { callerOnly: callerDevice } : { devices: { caller: callerDevice, dispatcher: dispatcherDevice } }),
         onSnapshot: next => setDetail(previous => previous?.call.id === next.call.id && next.revision >= previous.revision ? next : previous),
         onError: setMessage })
-    } catch (e) { setMessage(String(e)) } finally { setBusy(false) }
+    } catch (e) { setMessage(microphoneError(e)) } finally { setBusy(false) }
   }
   async function sample() {
     setBusy(true); setMessage('')
@@ -64,16 +65,14 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
   }
   async function discoverMicrophones() {
     setBusy(true); setMessage('')
-    let permission: MediaStream | undefined
     try {
-      permission = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'audioinput' && device.deviceId && !['default', 'communications'].includes(device.deviceId))
+      const inputs = await discoverAudioInputs(navigator.mediaDevices, window.isSecureContext)
       setDevices(inputs)
       setCallerDevice(inputs[0]?.deviceId ?? '')
       setDispatcherDevice(inputs[1]?.deviceId ?? '')
-      if (inputs.length < 2) setMessage('Подключите два физических микрофона и обновите список')
-    } catch (e) { setMessage(String(e)) } finally {
-      permission?.getTracks().forEach(track => track.stop())
+      if (!inputs.length) setMessage('Не найдено ни одного доступного микрофона')
+      else if (inputs.length === 1) setMessage('Найден один микрофон. Выберите «Проверка одного микрофона» или подключите второй для полного демо.')
+    } catch (e) { setDevices([]); setCallerDevice(''); setDispatcherDevice(''); setMessage(microphoneError(e)) } finally {
       setBusy(false)
     }
   }
@@ -94,23 +93,24 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
     <p>Только вымышленные сведения и добровольная реплика эксперта. Не для реальных вызовов.</p>
     <div>
       <label>Режим <select disabled={busy || active} value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
-        <option value="live">Два микрофона</option><option value="wav">Резерв: две WAV-дорожки</option><option value="manual">Ручной ввод</option>
+        <option value="live">Два микрофона</option><option value="caller_only">Проверка одного микрофона (только заявитель)</option><option value="wav">Резерв: две WAV-дорожки</option><option value="manual">Ручной ввод</option>
       </select></label>
-      {mode === 'live' ? <div><button disabled={busy || active} onClick={() => void discoverMicrophones()}>Обновить список микрофонов</button>
+      {mode === 'live' || mode === 'caller_only' ? <div><button disabled={busy || active} onClick={() => void discoverMicrophones()}>Разрешить доступ и обнаружить микрофоны</button>
+      <p>Доступно устройств: {devices.length}. {mode === 'caller_only' ? 'Тест ASR, канал диспетчера не записывается.' : 'Для полного демо нужны два разных устройства.'}</p>
       <label>Заявитель <select disabled={busy || active} value={callerDevice} onChange={e => setCallerDevice(e.target.value)}>
         <option value="">Выберите микрофон</option>
         {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Микрофон ${index + 1}`}</option>)}
       </select></label>
-      <label>Диспетчер <select disabled={busy || active} value={dispatcherDevice} onChange={e => setDispatcherDevice(e.target.value)}>
+      {mode === 'live' && <label>Диспетчер <select disabled={busy || active} value={dispatcherDevice} onChange={e => setDispatcherDevice(e.target.value)}>
         <option value="">Выберите микрофон</option>
         {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Микрофон ${index + 1}`}</option>)}
-      </select></label></div> : mode === 'wav' ? <div>
+      </select></label>}</div> : mode === 'wav' ? <div>
         <button type="button" disabled={busy || active} onClick={() => void sample()}>Загрузить учебную запись Ильи</button>
         <label>WAV заявителя <input disabled={busy || active} type="file" accept=".wav,audio/wav" onChange={e => setCallerWav(e.target.files?.[0] ?? null)} /></label>
         <label>WAV диспетчера <input disabled={busy || active} type="file" accept=".wav,audio/wav" onChange={e => setDispatcherWav(e.target.files?.[0] ?? null)} /></label>
         {callerWav && dispatcherWav && <p>{callerWav.name} · {dispatcherWav.name}</p>}
       </div> : null}
-      <button className="button button-primary" disabled={busy || active || (mode === 'live' ? !callerDevice || !dispatcherDevice || callerDevice === dispatcherDevice : mode === 'wav' ? !callerWav || !dispatcherWav : false)} onClick={() => void start()}>Начать учебный вызов</button>
+      <button className="button button-primary" disabled={busy || active || (mode === 'live' ? !callerDevice || !dispatcherDevice || callerDevice === dispatcherDevice : mode === 'caller_only' ? !callerDevice : mode === 'wav' ? !callerWav || !dispatcherWav : false)} onClick={() => void start()}>Начать учебный вызов</button>
       <button disabled={!active || busy || detail.speech_status !== 'open'} onClick={() => capture.current?.stop()}>Остановить аудио</button>
       <button disabled={busy || !active} onClick={() => void cancel()}>Отменить учебный вызов</button>
     </div>

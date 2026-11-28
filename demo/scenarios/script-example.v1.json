@@ -1,0 +1,52 @@
+{
+  "call_id": "00000000-0000-4000-8201-000000000000",
+  "based_on_transcript_revision": 8,
+  "based_on_input_revision": 8,
+  "facts": [
+    {
+      "code": "loss_of_consciousness",
+      "status": "known",
+      "value": false,
+      "unit": null,
+      "source": "ai",
+      "evidence_segment_ids": [
+        "00000000-0000-4000-8201-000000000008"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q_dizziness_onset",
+      "text": "Когда началось головокружение?",
+      "fact_code": "onset_minutes",
+      "status": "answered"
+    },
+    {
+      "id": "q_dizziness_consciousness",
+      "text": "Была ли потеря сознания?",
+      "fact_code": "loss_of_consciousness",
+      "status": "answered"
+    },
+    {
+      "id": "q_dizziness_age",
+      "text": "Сколько лет человеку?",
+      "fact_code": "age",
+      "status": "answered"
+    },
+    {
+      "id": "q_dizziness_pressure",
+      "text": "Измеряли ли давление? Если да, какие значения получили?",
+      "fact_code": "blood_pressure",
+      "status": "answered"
+    }
+  ],
+  "suggestion": {
+    "status": "insufficient_data",
+    "priority": null,
+    "reasons": [
+      "Учебный протокол ожидает согласования."
+    ],
+    "evidence_segment_ids": [],
+    "protocol_version": "demo-training-v1"
+  }
+}

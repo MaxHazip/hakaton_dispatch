@@ -9,11 +9,13 @@ from backend.app.schemas.models import ErrorBody, ErrorItem, ErrorResponse
 
 
 class AppError(Exception):
-    def __init__(self, status_code: int, code: str, message: str, *, retryable: bool = False):
+    def __init__(self, status_code: int, code: str, message: str, *, retryable: bool = False,
+                 details: list[ErrorItem] | None = None):
         self.status_code = status_code
         self.code = code
         self.message = message
         self.retryable = retryable
+        self.details = details or []
         super().__init__(code)
 
 
@@ -30,7 +32,7 @@ def error_response(status: int, code: str, message: str, *, retryable: bool = Fa
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error(_request: Request, exc: AppError):
-        return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
+        return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable, details=exc.details)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, exc: RequestValidationError):

@@ -1,0 +1,54 @@
+{
+  "call_id": "00000000-0000-4000-8000-000000000004",
+  "based_on_transcript_revision": 2,
+  "based_on_input_revision": 2,
+  "facts": [
+    {
+      "code": "age",
+      "status": "known",
+      "value": 65,
+      "unit": "years",
+      "source": "ai",
+      "evidence_segment_ids": [
+        "00000000-0000-4000-8000-000000000005"
+      ]
+    },
+    {
+      "code": "chest_pain",
+      "status": "known",
+      "value": true,
+      "unit": null,
+      "source": "ai",
+      "evidence_segment_ids": [
+        "00000000-0000-4000-8000-000000000005"
+      ]
+    },
+    {
+      "code": "shortness_of_breath",
+      "status": "unknown",
+      "value": null,
+      "unit": null,
+      "source": "ai",
+      "evidence_segment_ids": []
+    }
+  ],
+  "questions": [
+    {
+      "id": "q_location",
+      "text": "Уточните адрес вызова.",
+      "fact_code": "location",
+      "status": "unanswered"
+    }
+  ],
+  "suggestion": {
+    "status": "insufficient_data",
+    "priority": null,
+    "reasons": [
+      "Демонстрационный протокол не подтверждён специалистом."
+    ],
+    "evidence_segment_ids": [
+      "00000000-0000-4000-8000-000000000005"
+    ],
+    "protocol_version": "demo-unvalidated-v1"
+  }
+}

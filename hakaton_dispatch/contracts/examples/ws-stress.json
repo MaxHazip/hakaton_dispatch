@@ -1,0 +1,18 @@
+{
+  "type": "stress.updated",
+  "data": {
+    "shift_id": "00000000-0000-4000-8000-000000000003",
+    "current": {
+      "measured_at": "2026-11-28T08:10:00Z",
+      "result": {
+        "status": "insufficient_data",
+        "score": null,
+        "zone": "unknown",
+        "factors": [],
+        "method_version": "demo-v1",
+        "quality": "low"
+      }
+    },
+    "revision": 1
+  }
+}

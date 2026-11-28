@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "shift_id": "00000000-0000-4000-8000-000000000003",
+      "dispatcher_id": "00000000-0000-4000-8000-000000000001",
+      "status": "active",
+      "source": "demo_replay",
+      "started_at": "2026-11-28T08:10:00Z",
+      "ended_at": null,
+      "confirmed_priority": null
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}

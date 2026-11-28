@@ -1,0 +1,51 @@
+{
+  "call_id": "00000000-0000-4000-8000-000000000004",
+  "created_at": "2026-11-28T08:10:00Z",
+  "contact": {
+    "callback_phone": null,
+    "location": "Учебный адрес"
+  },
+  "priority": "red",
+  "facts": [
+    {
+      "code": "age",
+      "status": "known",
+      "value": 65,
+      "unit": "years",
+      "source": "ai",
+      "evidence_segment_ids": [
+        "00000000-0000-4000-8000-000000000005"
+      ]
+    },
+    {
+      "code": "chest_pain",
+      "status": "known",
+      "value": true,
+      "unit": null,
+      "source": "ai",
+      "evidence_segment_ids": [
+        "00000000-0000-4000-8000-000000000005"
+      ]
+    },
+    {
+      "code": "shortness_of_breath",
+      "status": "unknown",
+      "value": null,
+      "unit": null,
+      "source": "ai",
+      "evidence_segment_ids": []
+    }
+  ],
+  "missing_fact_codes": [
+    "shortness_of_breath"
+  ],
+  "decision": {
+    "priority": "red",
+    "decided_at": "2026-11-28T08:10:00Z",
+    "decided_by": "00000000-0000-4000-8000-000000000001",
+    "reviewed_analysis_revision": 1,
+    "reason": "Демонстрационное ручное решение, не медицинская рекомендация."
+  },
+  "manual_override_reason": "Учебный сценарий с непроверенным протоколом.",
+  "protocol_notes": []
+}

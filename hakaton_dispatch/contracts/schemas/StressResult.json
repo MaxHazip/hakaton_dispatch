@@ -1,0 +1,98 @@
+{
+  "$defs": {
+    "StressFactor": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "contribution": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Contribution",
+          "type": "number"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "contribution",
+        "explanation"
+      ],
+      "title": "StressFactor",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "enum": [
+        "ready",
+        "insufficient_data",
+        "unavailable"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "score": {
+      "anyOf": [
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Score"
+    },
+    "zone": {
+      "enum": [
+        "green",
+        "yellow",
+        "red",
+        "unknown"
+      ],
+      "title": "Zone",
+      "type": "string"
+    },
+    "factors": {
+      "items": {
+        "$ref": "#/$defs/StressFactor"
+      },
+      "title": "Factors",
+      "type": "array"
+    },
+    "method_version": {
+      "title": "Method Version",
+      "type": "string"
+    },
+    "quality": {
+      "enum": [
+        "good",
+        "low",
+        "unavailable"
+      ],
+      "title": "Quality",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "score",
+    "zone",
+    "method_version",
+    "quality"
+  ],
+  "title": "StressResult",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

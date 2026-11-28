@@ -1,0 +1,36 @@
+{
+  "type": "dashboard.snapshot",
+  "data": {
+    "revision": 1,
+    "summary": {
+      "department_id": "00000000-0000-4000-8000-000000000002",
+      "measured_at": "2026-11-28T08:10:00Z",
+      "active_dispatchers": 6,
+      "calls_this_shift_total": 20,
+      "green_count": 2,
+      "yellow_count": 2,
+      "red_count": 2,
+      "unknown_count": 0,
+      "mean_score": 64.0,
+      "suppressed": false
+    },
+    "history": [
+      {
+        "measured_at": "2026-11-28T08:10:00Z",
+        "mean_score": 64.0,
+        "suppressed": false
+      }
+    ],
+    "alerts": [
+      {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "department_id": "00000000-0000-4000-8000-000000000002",
+        "created_at": "2026-11-28T08:10:00Z",
+        "status": "new",
+        "kind": "department_overload",
+        "message": "Демонстрация: повышенная совокупная нагрузка подразделения.",
+        "acknowledged_at": null
+      }
+    ]
+  }
+}

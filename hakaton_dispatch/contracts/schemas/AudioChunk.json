@@ -1,0 +1,44 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "call_id": {
+      "format": "uuid",
+      "title": "Call Id",
+      "type": "string"
+    },
+    "speaker": {
+      "enum": [
+        "caller",
+        "dispatcher"
+      ],
+      "title": "Speaker",
+      "type": "string"
+    },
+    "seq": {
+      "minimum": 0,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "start_ms": {
+      "minimum": 0,
+      "title": "Start Ms",
+      "type": "integer"
+    },
+    "pcm_s16le_b64": {
+      "maxLength": 42668,
+      "minLength": 4,
+      "title": "Pcm S16Le B64",
+      "type": "string"
+    }
+  },
+  "required": [
+    "call_id",
+    "speaker",
+    "seq",
+    "start_ms",
+    "pcm_s16le_b64"
+  ],
+  "title": "AudioChunk",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

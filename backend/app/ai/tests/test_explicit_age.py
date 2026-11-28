@@ -28,3 +28,11 @@ def test_patient_age_phrasings_and_unrelated_durations():
         assert ground_facts(phrase)["age"] == [23], phrase
     for phrase in ("Ему 23 года назад сделали операцию.", "Документу 23 года.", "Возможно, ему 23 года.", "Возраст 23 года, не уверен.", "Мне сказали, работа длится 23 года."):
         assert "age" not in ground_facts(phrase), phrase
+
+
+def test_instrumental_age_with_single_pressure_number():
+    # Exact grammatical construction from the reported synthetic recording.
+    facts = ground_facts("Мужчина возрастом 46 лет, давление 250, боль в груди присутствует, подозрение на инфаркт. Что делать?")
+    assert facts["age"] == [46]
+    assert "blood_pressure" not in facts
+    assert "age" not in ground_facts("Возможно, мужчина возрастом 46 лет.")

@@ -9,7 +9,7 @@ import { demoTurns, priorityNames } from './demo'
 import type { ArchivedCall } from './demo'
 import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
 import type { CallDetail, CallSummary, Fact, FactEdit, Priority, TriageEdit } from './types/contracts'
-import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields } from './manualChecklist'
+import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields, unresolvedQuestions } from './manualChecklist'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const callLabels = { active: 'Активный вызов', completed: 'Вызов завершён', cancelled: 'Вызов отменён' }
@@ -122,7 +122,8 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
   const [showAdditional, setShowAdditional] = useState(false)
   const editable = canEditCallFacts(snapshot.call.status, archived, !!onSaveFact)
   const hasCurrentScript = snapshot.scenario_id != null && snapshot.scenario_version != null && snapshot.script_steps.length > 0 && snapshot.questions.length > 0 && snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision
-  const next = snapshot.questions.find(item => item.status !== 'answered')
+  const questions = connected && !archived ? unresolvedQuestions(snapshot.questions, snapshot.facts) : snapshot.questions
+  const next = questions.find(item => item.status !== 'answered')
   return <>
     {connected && <section className="panel script-panel">
       <PanelHeading icon={<ClipboardList size={21} />} title="Поля вызова" caption="Проверка и уточнение данных" />
@@ -137,15 +138,16 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
       </ul>
     </section>}
     <section className="panel script-panel">
-      <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Подсказки диспетчеру'} caption={connected ? 'Вопросы из базы знаний (не клинический протокол)' : 'Порядок уточнений'} />
+      <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Подсказки диспетчеру'} caption={connected ? 'Незаполненные поля учебного шаблона; порядок не определяет срочность' : 'Порядок уточнений'} />
       {connected && !hasCurrentScript ? <div className="reply-note" role="status">
         <strong>{snapshot.suggestion.status === 'unavailable' ? 'Анализ недоступен' : snapshot.suggestion.status === 'pending' || snapshot.analyzed_input_revision !== snapshot.analysis_input_revision || snapshot.analyzed_transcript_revision !== snapshot.transcript_revision ? 'Ожидание актуального анализа' : 'Подходящий учебный шаблон не найден'}</strong>
         {snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision && snapshot.suggestion.status !== 'pending' && snapshot.suggestion.reasons.map((reason, index) => <p key={index}>{reason}</p>)}
         <p>Проверьте исходную реплику и заполните явно сообщённые сведения в полях вызова. Заявленное предположение о заболевании не является подтверждённым диагнозом.</p>
         <p>Справочные документы без экспертного согласования не используются как инструкции. Срочность определяет диспетчер.</p>
       </div> : <ol className="script-list">
-        {snapshot.questions.map((question, index) => {
-          const current = question.id === next?.id && snapshot.call.status === 'active'
+        {questions.length === 0 && <li>Все поля выбранного шаблона заполнены. Проверьте значения.</li>}
+        {questions.map((question, index) => {
+          const current = !connected && question.id === next?.id && snapshot.call.status === 'active'
           return <li className={current ? 'script-current' : undefined} key={question.id} aria-current={current ? 'step' : undefined}>
             <span className="step-number">{question.status === 'answered' ? <Check size={15} /> : index + 1}</span>
             <div>{current && <small>Следующее незаполненное поле</small>}<strong>{question.text}</strong>{question.status === 'needs_review' && <small>Проверьте противоречие</small>}</div>

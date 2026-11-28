@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { manualChecklist, factEditorValue, canEditCallFacts } from '../src/manualChecklist.ts'
+import { manualChecklist, factEditorValue, canEditCallFacts, unresolvedQuestions } from '../src/manualChecklist.ts'
 import { demoJobs, queuePriority } from '../src/demoQueue.ts'
 
 test('empty snapshot shows all seven fields without default values', () => {
@@ -65,4 +65,24 @@ test('ambiguous pressure notation is shown verbatim without filling a fact', () 
   assert.deepEqual(pressure([{ code: 'blood_pressure', source: 'ai', status: 'known' }]).ambiguous, [])
   assert.deepEqual(pressure([{ code: 'blood_pressure', source: 'ai', status: 'conflict' }]).ambiguous, [])
   assert.equal(manualChecklist([], [{ id: 'x', speaker: 'caller', text: 'Давление 156 на 30. Возраст 52.' }]).find(row => row.code === 'blood_pressure').status, 'Не заполнено')
+})
+
+test('single pressure number stays a raw quote instead of a guessed pair', () => {
+  const row = text => manualChecklist([], [{ id: 'caller', speaker: 'caller', text }]).find(r => r.code === 'blood_pressure')
+  assert.equal(row('Мужчина возрастом 46 лет, давление 250, учебная реплика.').status, 'Уточните запись')
+  assert.deepEqual(row('Давление 250.').ambiguous, [{ id: 'caller', text: 'Давление 250' }])
+  assert.equal(row('Давление 156 на 70.').ambiguous.length, 0)
+  assert.equal(row('Давление 156/70.').ambiguous.length, 0)
+  assert.equal(row('Давление 1234.').ambiguous.length, 0)
+})
+
+test('known facts and answered questions are not offered again', () => {
+  const questions = [
+    { id: 'age', fact_code: 'age', status: 'unanswered' },
+    { id: 'dizziness', fact_code: 'dizziness', status: 'answered' },
+    { id: 'pressure', fact_code: 'blood_pressure', status: 'needs_review' },
+    { id: 'onset', fact_code: 'onset_minutes', status: 'unanswered' },
+  ]
+  const facts = [{ code: 'age', value: 46, status: 'known' }, { code: 'blood_pressure', status: 'conflict', value: null }]
+  assert.deepEqual(unresolvedQuestions(questions, facts).map(q => q.id), ['pressure', 'onset'])
 })

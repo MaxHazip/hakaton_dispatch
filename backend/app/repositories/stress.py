@@ -22,6 +22,11 @@ class StressRepository:
             StressAssessment.dispatcher_id == dispatcher_id, StressAssessment.shift_id == shift_id
         ).order_by(StressAssessment.measured_at, StressAssessment.revision))).all()
 
+    async def active_demo_call(self, dispatcher_id: UUID, shift_id: UUID):
+        return await self.session.scalar(select(Call.id).where(
+            Call.dispatcher_id == dispatcher_id, Call.shift_id == shift_id,
+            Call.status == "active", Call.source == "demo_replay", Call.speech_status.in_(["open", "draining"])))
+
     async def workload(self, dispatcher_id: UUID, shift, now: datetime) -> Workload:
         last_hour = [Call.dispatcher_id == dispatcher_id, Call.started_at > now - timedelta(hours=1), Call.started_at <= now]
         priority = (select(TriageDecision.priority).where(TriageDecision.call_id == Call.id)

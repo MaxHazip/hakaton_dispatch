@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -32,13 +33,18 @@ class StressService:
             rows = await self.stress.history(dispatcher_id, shift_id)
             return StressHistory(shift_id=shift_id, points=[point(row) for row in rows])
 
-    async def build_input(self, dispatcher_id: UUID) -> StressInput | None:
-        """Only workload counters; acoustic input remains the AI integration's responsibility."""
+    async def build_input(self, dispatcher_id: UUID, acoustics=None) -> StressInput | None:
+        """Read workload and optional synthetic replay features under the dispatcher lock."""
         async with self.dispatch.transaction(dispatcher_id, write=False):
             shift = await self.shifts.current(dispatcher_id)
             if shift is None:
                 return None
-            return StressInput(dispatcher_id=dispatcher_id, workload=await self.stress.workload(dispatcher_id, shift, datetime.now(UTC)))
+            features = None
+            if acoustics is not None:
+                call_id = await self.stress.active_demo_call(dispatcher_id, shift.id)
+                if call_id is not None:
+                    features = acoustics.get(dispatcher_id, shift.id, call_id)
+            return StressInput(dispatcher_id=dispatcher_id, workload=await self.stress.workload(dispatcher_id, shift, datetime.now(UTC)), acoustics=features)
 
     async def record(self, input_data: StressInput, result: StressResult) -> bool:
         """Internal AI boundary; reject stale results, never accept a score from public REST."""
@@ -58,9 +64,18 @@ class StressService:
                 revision=user.stress_revision, **result.model_dump(mode="json")))
             return True
 
-    async def measure(self, dispatcher_id: UUID, port: StressPort) -> bool:
-        data = await self.build_input(dispatcher_id)
+    async def measure(self, dispatcher_id: UUID, port: StressPort, acoustics=None, timeout: float = 5) -> bool:
+        data = await self.build_input(dispatcher_id, acoustics)
         if data is None:
             return False
         # No DB transaction held while external AI is running.
-        return await self.record(data, await port.analyze(data))
+        try:
+            async with asyncio.timeout(timeout):
+                result = await port.analyze(data.model_copy(deep=True))
+            result = StressResult.model_validate(result.model_dump())
+            if result.status == "ready" and not result.factors:
+                raise ValueError("Ready result requires an explanation")
+        except Exception:
+            result = StressResult(status="unavailable", score=None, zone="unknown",
+                                  method_version="adapter-unavailable", quality="unavailable")
+        return await self.record(data, result)

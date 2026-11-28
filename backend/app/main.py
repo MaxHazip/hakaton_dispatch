@@ -12,6 +12,7 @@ from backend.app.api.calls import router as calls_router
 from backend.app.api.stress import router as stress_router
 from backend.app.api.dashboard import router as dashboard_router
 from backend.app.services.dashboard_worker import aggregate_loop
+from backend.app.services.stress_worker import DemoAcoustics, measurement_loop
 from backend.app.services.analysis import AnalysisCoordinator
 from backend.app.core.errors import register_error_handlers
 from backend.app.websocket.calls import router as call_stream_router
@@ -23,6 +24,7 @@ from backend.app.ai.local_speech import LocalWhisperRecognizer, WindowSpeechPort
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     aggregate_task = None
+    stress_task = None
     coordinator = None
     try:
         factory = getattr(app.state, "triage_port_factory", None)
@@ -34,8 +36,18 @@ async def lifespan(app: FastAPI):
             app.state.speech_port_factory = lambda: WindowSpeechPort(recognizer, settings.ASR_WINDOW_MS)
         if settings.DASHBOARD_AGGREGATION_ENABLED:
             aggregate_task = asyncio.create_task(aggregate_loop())
+        stress_factory = getattr(app.state, "stress_port_factory", None)
+        if stress_factory is not None and settings.DEMO_STRESS_DISPATCHER_IDS:
+            port = stress_factory()
+            cache = DemoAcoustics(settings.DEMO_STRESS_DISPATCHER_IDS)
+            app.state.demo_acoustics = cache
+            stress_task = asyncio.create_task(measurement_loop(port, cache, settings.DEMO_STRESS_INTERVAL_SECONDS))
         yield
     finally:
+        if stress_task is not None:
+            stress_task.cancel()
+            await asyncio.gather(stress_task, return_exceptions=True)
+            app.state.demo_acoustics = None
         if coordinator is not None:
             await coordinator.close()
             app.state.analysis_coordinator = None

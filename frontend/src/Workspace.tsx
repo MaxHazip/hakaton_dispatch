@@ -138,7 +138,12 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
     </section>}
     <section className="panel script-panel">
       <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Подсказки диспетчеру'} caption={connected ? 'Вопросы из базы знаний (не клинический протокол)' : 'Порядок уточнений'} />
-      {connected && !hasCurrentScript ? <p className="analysis-reason">{snapshot.suggestion.status === 'pending' ? 'Ожидание анализа.' : 'Подходящий сценарий пока не найден. Подробности в результатах анализа.'}</p> : <ol className="script-list">
+      {connected && !hasCurrentScript ? <div className="reply-note" role="status">
+        <strong>{snapshot.suggestion.status === 'unavailable' ? 'Анализ недоступен' : snapshot.suggestion.status === 'pending' || snapshot.analyzed_input_revision !== snapshot.analysis_input_revision || snapshot.analyzed_transcript_revision !== snapshot.transcript_revision ? 'Ожидание актуального анализа' : 'Подходящий учебный шаблон не найден'}</strong>
+        {snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision && snapshot.suggestion.status !== 'pending' && snapshot.suggestion.reasons.map((reason, index) => <p key={index}>{reason}</p>)}
+        <p>Проверьте исходную реплику и заполните явно сообщённые сведения в полях вызова. Заявленное предположение о заболевании не является подтверждённым диагнозом.</p>
+        <p>Справочные документы без экспертного согласования не используются как инструкции. Срочность определяет диспетчер.</p>
+      </div> : <ol className="script-list">
         {snapshot.questions.map((question, index) => {
           const current = question.id === next?.id && snapshot.call.status === 'active'
           return <li className={current ? 'script-current' : undefined} key={question.id} aria-current={current ? 'step' : undefined}>

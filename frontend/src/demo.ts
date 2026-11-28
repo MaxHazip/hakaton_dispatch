@@ -1,7 +1,15 @@
 import initialCall from '../../contracts/examples/call-detail.json'
 import archivedCard from '../../contracts/examples/call-card.json'
 import loginExample from '../../contracts/examples/login.json'
-import type { CallCard, CallDetail, LoginResponse, Priority, Question, TriageEdit, User } from './types/contracts'
+import type {
+  CallCard,
+  CallDetail,
+  LoginResponse,
+  Priority,
+  Question,
+  TriageEdit,
+  User,
+} from './types/contracts'
 
 const dispatcher = (loginExample as LoginResponse).user
 const supervisor: User = {
@@ -14,12 +22,26 @@ export const demoUsers = { dispatcher, supervisor }
 
 const seed = initialCall as CallDetail
 const questions: Question[] = [
-  { id: 'q_breath', text: 'Есть ли одышка?', fact_code: 'shortness_of_breath', status: 'unanswered' },
-  { id: 'q_pressure', text: 'Измеряли ли давление? Какие были показания?', fact_code: 'blood_pressure', status: 'unanswered' },
+  {
+    id: 'q_breath',
+    text: 'Есть ли одышка?',
+    fact_code: 'shortness_of_breath',
+    status: 'unanswered',
+  },
+  {
+    id: 'q_pressure',
+    text: 'Измеряли ли давление? Какие были показания?',
+    fact_code: 'blood_pressure',
+    status: 'unanswered',
+  },
   ...seed.questions,
 ]
 export const startingCall: CallDetail = { ...seed, questions }
-export const priorityNames: Record<Priority, string> = { green: 'Зелёная зона', yellow: 'Жёлтая зона', red: 'Красная зона' }
+export const priorityNames: Record<Priority, string> = {
+  green: 'Зелёная зона',
+  yellow: 'Жёлтая зона',
+  red: 'Красная зона',
+}
 
 export const demoTurns = [
   {
@@ -66,20 +88,49 @@ export function demoSnapshot(current: CallDetail, turnIndex: number): CallDetail
     analyzed_transcript_revision: transcriptRevision,
     transcript: [
       ...current.transcript,
-      { id: dispatcherId, speaker: 'dispatcher', text: question?.text ?? 'Уточните, пожалуйста.', start_ms: start, end_ms: start + 1600, confidence: null },
-      { id: callerId, speaker: 'caller', text: turn.reply, start_ms: start + 2000, end_ms: start + 3900, confidence: null },
+      {
+        id: dispatcherId,
+        speaker: 'dispatcher',
+        text: question?.text ?? 'Уточните, пожалуйста.',
+        start_ms: start,
+        end_ms: start + 1600,
+        confidence: null,
+      },
+      {
+        id: callerId,
+        speaker: 'caller',
+        text: turn.reply,
+        start_ms: start + 2000,
+        end_ms: start + 3900,
+        confidence: null,
+      },
     ],
-    facts: turn.code === 'location' ? allFacts : [
-      ...allFacts,
-      { code: turn.code, status: 'known', value: turn.value, unit: turn.unit, source: 'ai', evidence_segment_ids: [callerId] },
-    ],
-    contact: turn.code === 'location' ? { ...current.contact, location: turn.value } : current.contact,
-    questions: current.questions.map((item) => item.id === turn.question ? { ...item, status: 'answered' } : item),
+    facts:
+      turn.code === 'location'
+        ? allFacts
+        : [
+            ...allFacts,
+            {
+              code: turn.code,
+              status: 'known',
+              value: turn.value,
+              unit: turn.unit,
+              source: 'ai',
+              evidence_segment_ids: [callerId],
+            },
+          ],
+    contact:
+      turn.code === 'location' ? { ...current.contact, location: turn.value } : current.contact,
+    questions: current.questions.map((item) =>
+      item.id === turn.question ? { ...item, status: 'answered' } : item,
+    ),
     suggestion: {
       ...current.suggestion,
       priority: 'yellow',
       status: 'ready',
-      reasons: ['В этом учебном сценарии показана жёлтая категория. Диспетчер проверяет сведения и выбирает итоговую срочность.'],
+      reasons: [
+        'В этом учебном сценарии показана жёлтая категория. Диспетчер проверяет сведения и выбирает итоговую срочность.',
+      ],
       evidence_segment_ids: [callerId],
     },
   }
@@ -135,7 +186,13 @@ const earlierCallId = '00000000-0000-4000-8000-000000000026'
 export const initialArchive: ArchivedCall = {
   snapshot: {
     ...seed,
-    call: { ...seed.call, id: earlierCallId, status: 'completed', ended_at: sampleCard.created_at, confirmed_priority: sampleCard.priority },
+    call: {
+      ...seed.call,
+      id: earlierCallId,
+      status: 'completed',
+      ended_at: sampleCard.created_at,
+      confirmed_priority: sampleCard.priority,
+    },
     speech_status: 'complete',
     decision: sampleCard.decision,
   },
@@ -151,9 +208,12 @@ export function archiveCall(snapshot: CallDetail): ArchivedCall | null {
     contact: snapshot.contact,
     priority: snapshot.decision.priority,
     facts: snapshot.facts,
-    missing_fact_codes: snapshot.facts.filter((fact) => fact.status !== 'known').map((fact) => fact.code),
+    missing_fact_codes: snapshot.facts
+      .filter((fact) => fact.status !== 'known')
+      .map((fact) => fact.code),
     decision: snapshot.decision,
-    manual_override_reason: snapshot.suggestion.status === 'ready' ? null : snapshot.decision.reason,
+    manual_override_reason:
+      snapshot.suggestion.status === 'ready' ? null : snapshot.decision.reason,
     protocol_notes: ['Передать карточку бригаде после проверки диспетчером.'],
   }
   return {

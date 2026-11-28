@@ -1,6 +1,13 @@
 import dashboardExample from '../../contracts/examples/dashboard.json'
 import personalExample from '../../contracts/examples/personal-stress.json'
-import type { Dashboard, PersonalStress, StressPoint, Workload, Zone } from './types/contracts'
+import type {
+  Dashboard,
+  DepartmentPoint,
+  PersonalStress,
+  StressPoint,
+  Workload,
+  Zone,
+} from './types/contracts'
 
 const personal = personalExample as PersonalStress
 const group = dashboardExample as Dashboard
@@ -19,11 +26,17 @@ function makePoint(score: number | null, index: number): StressPoint {
       measured_at,
       result: {
         ...personal.current!.result,
-        factors: [{ code: 'audio_quality', contribution: 0, explanation: 'Недостаточно пригодных фрагментов речи для оценки.' }],
+        factors: [
+          {
+            code: 'audio_quality',
+            contribution: 0,
+            explanation: 'Недостаточно пригодных фрагментов речи для оценки.',
+          },
+        ],
       },
     }
   }
-  const workload = Math.round(score * .55)
+  const workload = Math.round(score * 0.55)
   return {
     measured_at,
     result: {
@@ -33,8 +46,16 @@ function makePoint(score: number | null, index: number): StressPoint {
       quality: 'good',
       method_version: 'demo-v1',
       factors: [
-        { code: 'workload', contribution: workload, explanation: 'Число и сложность вызовов, время с начала смены.' },
-        { code: 'speech', contribution: score - workload, explanation: 'Изменение темпа, высоты голоса и интонации в учебном примере.' },
+        {
+          code: 'workload',
+          contribution: workload,
+          explanation: 'Число и сложность вызовов, время с начала смены.',
+        },
+        {
+          code: 'speech',
+          contribution: score - workload,
+          explanation: 'Изменение темпа, высоты голоса и интонации в учебном примере.',
+        },
       ],
     },
   }
@@ -64,10 +85,22 @@ export function demoSpeechSignals(index: number) {
   }
 }
 
+function makeDepartmentHistory(scores: (number | null)[]): DepartmentPoint[] {
+  const lastTime = Date.parse(group.summary.measured_at)
+  return scores.map((mean_score, index) => ({
+    measured_at: new Date(lastTime - (scores.length - index) * 60 * 60_000).toISOString(),
+    mean_score,
+    suppressed: false,
+  }))
+}
+
 export const demoDepartments = [
   {
     name: 'Центральное',
-    dashboard: group,
+    dashboard: {
+      ...group,
+      history: [...makeDepartmentHistory([34, 42, 73, 56, 83, 66, 74]), ...group.history],
+    },
     profiles: [
       { name: 'Анна Сергеевна', seat: 101, score: 34 },
       { name: 'Дмитрий Андреевич', seat: 102, score: 39 },
@@ -102,11 +135,39 @@ export const demoDepartments = [
         unknown_count: 1,
         mean_score: 38,
       },
-      history: [],
+      history: [
+        ...makeDepartmentHistory([24, 32, 58, 43, null, 54, 47]),
+        {
+          measured_at: group.summary.measured_at,
+          mean_score: 38,
+          suppressed: false,
+        },
+      ],
       alerts: [],
     } satisfies Dashboard,
   },
 ]
+
+export function demoDepartmentTrend(dashboards: Dashboard[]) {
+  const byTime = new Map<string, number[]>()
+  for (const { history } of dashboards) {
+    for (const point of history) {
+      const values = byTime.get(point.measured_at) ?? []
+      if (!point.suppressed && point.mean_score !== null) values.push(point.mean_score)
+      byTime.set(point.measured_at, values)
+    }
+  }
+
+  return [...byTime]
+    .sort(([a], [b]) => Date.parse(a) - Date.parse(b))
+    .map(([measuredAt, values]) => ({
+      measuredAt,
+      score:
+        values.length === dashboards.length
+          ? values.reduce((sum, value) => sum + value, 0) / values.length
+          : null,
+    }))
+}
 
 export const demoRoster = demoDepartments.flatMap(({ name, dashboard, profiles }) =>
   profiles.map((profile) => ({

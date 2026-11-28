@@ -1,0 +1,7 @@
+{
+  "model_name": "fixture-only-v1",
+  "dimensions": 3,
+  "version": "demo-v1",
+  "embedding": [1, 0, 0],
+  "limit": 2
+}

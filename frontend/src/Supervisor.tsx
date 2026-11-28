@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Bell, Building2, Check, PhoneCall, Users, Waves } from 'lucide-react'
-import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
-import { demoDepartments } from './stressDemo'
+import { Bell, Building2, Check, Monitor, PhoneCall, Users, Waves } from 'lucide-react'
+import { PageHeader, PanelHeading, ZoneBadge, zoneNames } from './Shell'
+import { demoDepartments, demoRoster } from './stressDemo'
 import type { Dashboard, DepartmentSummary, Zone } from './types/contracts'
 
 const zoneKeys = {
@@ -18,6 +18,7 @@ export function SupervisorPage({ liveDashboard, onAcknowledge }: { liveDashboard
   const [acknowledged, setAcknowledged] = useState<string[]>([])
   const departments = liveDashboard ? [{ name: 'Моё подразделение', dashboard: liveDashboard }] : demoDepartments
   const selected = departments.filter(({ dashboard }) => department === 'all' || dashboard.summary.department_id === department)
+  const dispatchers = liveDashboard ? [] : demoRoster.filter(({ departmentId }) => department === 'all' || departmentId === department)
   const summaries = selected.map(({ dashboard }) => dashboard.summary)
   const visible = summaries.filter((item) => !item.suppressed)
   const total = summaries.reduce((sum, item) => sum + item.active_dispatchers, 0)
@@ -45,7 +46,7 @@ export function SupervisorPage({ liveDashboard, onAcknowledge }: { liveDashboard
       </div>
       <div className="supervisor-grid">
         <section className="panel">
-          <PanelHeading icon={<Waves size={21} />} title="Распределение по зонам" caption={`Доступно для ${covered} из ${total} сотрудников на смене`} />
+          <PanelHeading icon={<Waves size={21} />} title="Распределение по зонам" caption={`Сводка по ${covered} из ${total} сотрудников на смене`} />
           {covered > 0 ? (
             <>
               <div className="zone-bar" role="img" aria-label={zones.map((zone) => `${zone}: ${counts(zone)}`).join(', ')}>
@@ -93,6 +94,38 @@ export function SupervisorPage({ liveDashboard, onAcknowledge }: { liveDashboard
           </table>
         </div>
       </section>
+      {!liveDashboard && (
+      <section className="panel">
+        <PanelHeading icon={<Users size={21} />} title="Диспетчеры на смене" caption="Учебные профили и синтетические показатели" />
+        <ul className="dispatcher-grid" aria-label="Учебный список диспетчеров на смене">
+          {dispatchers.map(({ departmentName, name, seat, score, zone }) => (
+            <li key={seat} className={`dispatcher-card zone-${zone}`}>
+              <div className="dispatcher-seat">
+                <Monitor size={15} aria-hidden="true" />
+                <div><span>Место</span>{' '}<strong>{seat}</strong></div>
+              </div>
+              <div className="dispatcher-content">
+                <div className="dispatcher-identity">
+                  <h3>{name}</h3>
+                  <p>{departmentName}</p>
+                </div>
+                <div className="dispatcher-card-reading">
+                  <div className="dispatcher-score">
+                    <span>Индекс нагрузки</span>
+                    <div><strong>{score ?? '—'}</strong>{score !== null && <span> / 100</span>}</div>
+                  </div>
+                  <span className="dispatcher-state">{zone === 'unknown' ? 'Нет оценки' : zoneNames[zone]}</span>
+                </div>
+                <div className="dispatcher-score-track" aria-hidden="true">
+                  {score !== null && <span style={{ width: `${score}%` }} />}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      )}
+      {liveDashboard && <section className="panel"><PanelHeading icon={<Users size={21} />} title="Диспетчеры на смене" caption="Данные подразделения" /><p className="empty-message">На смене: {total}. Индивидуальные индексы доступны только самим сотрудникам; руководитель видит агрегаты.</p></section>}
     </>
   )
 }

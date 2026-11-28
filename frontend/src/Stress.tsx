@@ -70,7 +70,7 @@ export function StressPage({ index, onNext, livePoints }: { index: number; onNex
       <div className="shield-grid">
         <section className="panel gauge-panel">
           <PanelHeading icon={<HeartPulse size={21} />} title="Текущая нагрузка" caption="Экспериментальная оценка" />
-          <div className={`gauge gauge-${result.zone}`} aria-label={score === null ? zoneNames.unknown : `Индекс ${score} из 100, ${zoneNames[result.zone]}`}>
+          <div className={`gauge zone-${result.zone}`} aria-label={score === null ? zoneNames.unknown : `Индекс ${score} из 100, ${zoneNames[result.zone]}`}>
             <svg viewBox="0 0 208 128" aria-hidden="true">
               <path d="M18 108a86 86 0 0 1 172 0" pathLength="100" className="gauge-track" />
               {score !== null && <path d="M18 108a86 86 0 0 1 172 0" pathLength="100" strokeDasharray={`${score} 100`} className="gauge-progress" />}

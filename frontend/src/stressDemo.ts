@@ -1,11 +1,16 @@
 import dashboardExample from '../../contracts/examples/dashboard.json'
 import personalExample from '../../contracts/examples/personal-stress.json'
-import type { Dashboard, PersonalStress, StressPoint, Workload } from './types/contracts'
+import type { Dashboard, PersonalStress, StressPoint, Workload, Zone } from './types/contracts'
 
 const personal = personalExample as PersonalStress
 const group = dashboardExample as Dashboard
 const scores = [28, 36, 45, 41, 69, 52, 58, 76, 83, 64, null]
 const shiftStart = Date.parse('2026-11-28T04:00:00Z')
+
+function demoStressZone(score: number | null): Zone {
+  if (score === null) return 'unknown'
+  return score >= 70 ? 'red' : score >= 40 ? 'yellow' : 'green'
+}
 
 function makePoint(score: number | null, index: number): StressPoint {
   const measured_at = new Date(shiftStart + index * 40 * 60_000).toISOString()
@@ -18,13 +23,12 @@ function makePoint(score: number | null, index: number): StressPoint {
       },
     }
   }
-  const zone = score >= 70 ? 'red' : score >= 40 ? 'yellow' : 'green'
   const workload = Math.round(score * .55)
   return {
     measured_at,
     result: {
       score,
-      zone,
+      zone: demoStressZone(score),
       status: 'ready',
       quality: 'good',
       method_version: 'demo-v1',
@@ -64,9 +68,27 @@ export const demoDepartments = [
   {
     name: 'Центральное',
     dashboard: group,
+    profiles: [
+      { name: 'Анна Сергеевна', seat: 101, score: 34 },
+      { name: 'Дмитрий Андреевич', seat: 102, score: 39 },
+      { name: 'Мария Викторовна', seat: 103, score: 65 },
+      { name: 'Алексей Игоревич', seat: 104, score: 69 },
+      { name: 'Елена Павловна', seat: 105, score: 86 },
+      { name: 'Ольга Николаевна', seat: 106, score: 91 },
+    ],
   },
   {
     name: 'Северное',
+    profiles: [
+      { name: 'Ирина Михайловна', seat: 201, score: 22 },
+      { name: 'Павел Олегович', seat: 202, score: 26 },
+      { name: 'Татьяна Юрьевна', seat: 203, score: 28 },
+      { name: 'Никита Романович', seat: 204, score: 32 },
+      { name: 'Светлана Дмитриевна', seat: 205, score: 35 },
+      { name: 'Артём Евгеньевич', seat: 206, score: 58 },
+      { name: 'Вера Александровна', seat: 207, score: 65 },
+      { name: 'Кирилл Денисович', seat: 208, score: null },
+    ],
     dashboard: {
       ...group,
       summary: {
@@ -84,24 +106,13 @@ export const demoDepartments = [
       alerts: [],
     } satisfies Dashboard,
   },
-  {
-    name: 'Выездная группа',
-    dashboard: {
-      ...group,
-      summary: {
-        ...group.summary,
-        department_id: 'demo-field',
-        active_dispatchers: 3,
-        calls_this_shift_total: 9,
-        green_count: null,
-        yellow_count: null,
-        red_count: null,
-        unknown_count: null,
-        mean_score: null,
-        suppressed: true,
-      },
-      history: [],
-      alerts: [],
-    } satisfies Dashboard,
-  },
 ]
+
+export const demoRoster = demoDepartments.flatMap(({ name, dashboard, profiles }) =>
+  profiles.map((profile) => ({
+    ...profile,
+    departmentName: name,
+    departmentId: dashboard.summary.department_id,
+    zone: demoStressZone(profile.score),
+  })),
+)

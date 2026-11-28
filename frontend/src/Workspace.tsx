@@ -68,7 +68,8 @@ function Transcript({ snapshot, evidence }: { snapshot: CallDetail; evidence: st
 }
 
 function CallScript({ snapshot, archived = false, connected = false, onEditFact }: { snapshot: CallDetail; archived?: boolean; connected?: boolean; onEditFact?: (code: string) => void }) {
-  if (connected) return (
+  const hasCurrentScript = snapshot.scenario_id != null && snapshot.scenario_version != null && snapshot.script_steps.length > 0 && snapshot.questions.length > 0 && snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision
+  if (connected && !hasCurrentScript) return (
     <section className="panel script-panel">
       <PanelHeading icon={<MessageCircleQuestion size={21} />} title="Учебный список полей" caption="Ручной ввод; порядок не определяет срочность" />
       <ul className="fact-list">
@@ -80,7 +81,7 @@ function CallScript({ snapshot, archived = false, connected = false, onEditFact 
   const next = snapshot.questions.find((item) => item.status !== 'answered')
   return (
     <section className="panel script-panel">
-      <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Скрипт разговора'} caption="Учебный порядок уточнений" />
+      <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Скрипт разговора'} caption={connected ? 'Учебный шаблон сбора данных; срочность определяет диспетчер' : 'Учебный порядок уточнений'} />
       <ol className="script-list">
         {snapshot.questions.map((question, index) => {
           const current = question.id === next?.id && snapshot.call.status === 'active'

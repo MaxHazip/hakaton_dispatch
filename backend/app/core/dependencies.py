@@ -8,8 +8,13 @@ from backend.app.core.database import get_session
 from backend.app.core.errors import AppError
 from backend.app.models import User
 from backend.app.repositories.users import UserRepository
+from backend.app.repositories.calls import CallRepository
+from backend.app.repositories.dispatch import DispatchRepository
+from backend.app.repositories.shifts import ShiftRepository
 from backend.app.schemas.models import Role
 from backend.app.services.auth import AuthService
+from backend.app.services.calls import CallService
+from backend.app.services.shifts import ShiftService
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 bearer = HTTPBearer(auto_error=False)
@@ -40,3 +45,18 @@ def require_roles(*roles: Role):
             raise AppError(403, "FORBIDDEN", "Недостаточно прав")
         return user
     return check
+
+
+DispatcherUser = Annotated[User, Depends(require_roles("dispatcher"))]
+
+
+def get_shift_service(session: SessionDep) -> ShiftService:
+    return ShiftService(DispatchRepository(session), ShiftRepository(session), CallRepository(session))
+
+
+def get_call_service(session: SessionDep) -> CallService:
+    return CallService(DispatchRepository(session), ShiftRepository(session), CallRepository(session))
+
+
+ShiftServiceDep = Annotated[ShiftService, Depends(get_shift_service)]
+CallServiceDep = Annotated[CallService, Depends(get_call_service)]

@@ -6,6 +6,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.core import database
 from backend.app.api.auth import router as auth_router
+from backend.app.api.shifts import router as shifts_router
+from backend.app.api.calls import router as calls_router
 from backend.app.core.errors import register_error_handlers
 
 
@@ -20,6 +22,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Hakaton Dispatch", version="0.1.0", lifespan=lifespan)
 register_error_handlers(app)
 app.include_router(auth_router)
+app.include_router(shifts_router)
+app.include_router(calls_router)
 
 
 @app.get("/")

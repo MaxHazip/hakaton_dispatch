@@ -14,8 +14,34 @@ from backend.app.schemas.models import Fact, Pressure, TranscriptSegment, Triage
 from backend.app.services.demo_facts import FIELDS
 from backend.app.schemas.facts import valid_fact_value
 
+from dataclasses import dataclass, field
+from collections.abc import Mapping
+
+from backend.app.ai.triage import ScenarioCorpus
+from backend.app.schemas.models import ScenarioScript
+from time import perf_counter
+
+from backend.app.services.script_validation import (
+    ValidatedScript,
+    validate_script,
+)
+
+logging.basicConfig(level=logging.INFO)
+
 logger = logging.getLogger(__name__)
 PROTOCOL = "demo-data-entry-v1"
+
+@dataclass
+class ValidatedAnalysis:
+
+    facts: list[Fact]
+
+    script: ValidatedScript = field(
+        default_factory=lambda: ValidatedScript(
+            script=ScenarioScript(),
+            questions=[],
+        )
+    )
 
 
 def validated_facts(data: TriageInput, output: TriageOutput) -> list[Fact]:
@@ -42,6 +68,58 @@ def validated_facts(data: TriageInput, output: TriageOutput) -> list[Fact]:
     # not published by this unvalidated demonstration integration.
     return result
 
+def validate_analysis(
+    data: TriageInput,
+    output: TriageOutput,
+    corpus: ScenarioCorpus | None = None,
+    allowed_versions: Mapping[str, str] | None = None,
+) -> ValidatedAnalysis | None:
+
+    facts = validated_facts(data, output)
+
+    if output.suggestion.status == "unavailable":
+        return None
+
+    result = ValidatedAnalysis(facts=facts)
+
+    if corpus is None or not allowed_versions:
+        return result
+
+    if output.scenario_id is None:
+        return result
+
+    allowed_version = allowed_versions.get(
+        output.scenario_id
+    )
+
+    if (
+        allowed_version is None
+        or allowed_version != output.scenario_version
+    ):
+        return result
+
+    try:
+
+        result.script = validate_script(
+            data=data,
+            output=output,
+            facts=facts,
+            corpus=corpus,
+            allowed_scenario_ids=frozenset(
+                allowed_versions
+            ),
+        )
+
+    except ValueError as exc:
+
+        logger.warning(
+            "Analysis script rejected: %s",
+            type(exc).__name__,
+        )
+
+    return result
+
+
 
 class AnalysisStore:
     async def pending(self) -> list[tuple[UUID, UUID]]:
@@ -66,54 +144,247 @@ class AnalysisStore:
                     transcript=[TranscriptSegment.model_validate(row, from_attributes=True) for row in await repo.transcript(call.id)],
                     manual_facts=[Fact.model_validate(row, from_attributes=True) for row in await repo.facts(call.id) if row.source == "dispatcher"])
 
-    async def apply(self, dispatcher_id: UUID, data: TriageInput, facts: list[Fact] | None) -> bool:
+    
+    async def apply(
+        self,
+        dispatcher_id: UUID,
+        data: TriageInput,
+        analysis: ValidatedAnalysis | None,
+    ) -> bool:
+
         async with async_session_maker() as session:
+
             dispatch = DispatchRepository(session)
-            async with dispatch.transaction(dispatcher_id) as user:
-                call = await CallRepository(session).owned(dispatcher_id, data.call_id)
-                if (call is None or call.status != "active" or call.transcript_revision != data.transcript_revision
-                        or call.analysis_input_revision != data.input_revision or call.analyzed_input_revision == data.input_revision):
+
+            async with dispatch.transaction(
+                dispatcher_id
+            ) as user:
+
+                call = await CallRepository(
+                    session
+                ).owned(
+                    dispatcher_id,
+                    data.call_id,
+                )
+
+                if (
+                    call is None
+                    or call.status != "active"
+                    or call.transcript_revision
+                    != data.transcript_revision
+                    or call.analysis_input_revision
+                    != data.input_revision
+                    or call.analyzed_input_revision
+                    == data.input_revision
+                ):
                     return False
-                current = (await session.scalars(select(CallFact).where(CallFact.call_id == call.id))).all()
-                by_code = {row.code: row for row in current}
-                incoming = {fact.code: fact for fact in facts or []}
+
+                facts = (
+                    analysis.facts
+                    if analysis is not None
+                    else []
+                )
+
+                script = (
+                    analysis.script
+                    if analysis is not None
+                    else ValidatedScript(
+                        script=ScenarioScript(),
+                        questions=[],
+                    )
+                )
+
+                current = (
+                    await session.scalars(
+                        select(CallFact).where(
+                            CallFact.call_id == call.id
+                        )
+                    )
+                ).all()
+
+                by_code = {
+                    row.code: row
+                    for row in current
+                }
+
+                incoming = {
+                    fact.code: fact
+                    for fact in facts
+                }
+
+                # Удаляем устаревшие AI-факты.
                 for row in current:
-                    if row.source == "ai" and row.code not in incoming:
+
+                    if (
+                        row.source == "ai"
+                        and row.code not in incoming
+                    ):
                         await session.delete(row)
+
+                # Добавляем или обновляем AI-факты.
                 for code, fact in incoming.items():
+
                     row = by_code.get(code)
-                    if row is not None and row.source == "dispatcher":
+
+                    if (
+                        row is not None
+                        and row.source == "dispatcher"
+                    ):
                         continue
+
                     if row is None:
-                        row = CallFact(call_id=call.id, code=code)
+
+                        row = CallFact(
+                            call_id=call.id,
+                            code=code,
+                        )
+
                         session.add(row)
-                    row.status, row.unit = fact.status, fact.unit
-                    row.value = fact.value.model_dump(mode="json") if isinstance(fact.value, Pressure) else fact.value
-                    row.source, row.evidence_segment_ids = "ai", fact.evidence_segment_ids
+
+                    row.status = fact.status
+                    row.unit = fact.unit
+
+                    row.value = (
+                        fact.value.model_dump(mode="json")
+                        if isinstance(fact.value, Pressure)
+                        else fact.value
+                    )
+
+                    row.source = "ai"
+                    row.evidence_segment_ids = (
+                        fact.evidence_segment_ids
+                    )
+
+                # Обновляем ревизии вызова.
                 before = call.revision
+
                 call.analysis_revision += 1
-                call.analyzed_input_revision = data.input_revision
-                call.analyzed_transcript_revision = data.transcript_revision
+
+                call.analyzed_input_revision = (
+                    data.input_revision
+                )
+
+                call.analyzed_transcript_revision = (
+                    data.transcript_revision
+                )
+
                 call.revision += 1
-                session.add(TriageAssessment(call_id=call.id, revision=call.analysis_revision,
-                    based_on_input_revision=data.input_revision, based_on_transcript_revision=data.transcript_revision,
-                    status="unavailable" if facts is None else "insufficient_data", priority=None,
-                    protocol_version=PROTOCOL, reasons=["Анализ недоступен; проверьте расшифровку вручную" if facts is None else
-                        "Факты требуют проверки. Учебный протокол не утверждён; срочность выбирает диспетчер"],
-                    evidence_segment_ids=[], questions=[]))
-                dispatch.audit(user, "analysis.updated", call.id, call_id=call.id,
-                               revision_before=before, revision_after=call.revision)
+
+                if analysis is None:
+
+                    status = "unavailable"
+
+                    reasons = [
+                        "Анализ недоступен. "
+                        "Продолжите заполнение вручную."
+                    ]
+
+                elif script.script.scenario_id is not None:
+
+                    status = "insufficient_data"
+
+                    reasons = [
+                        "Доступен учебный шаблон вопросов.",
+                        "Срочность определяет диспетчер.",
+                    ]
+
+                else:
+
+                    status = "insufficient_data"
+
+                    reasons = [
+                        "Факты требуют проверки.",
+                        "Доступно ручное заполнение.",
+                        "Срочность определяет диспетчер.",
+                    ]
+
+                assessment = TriageAssessment(
+                    call_id=call.id,
+                    revision=call.analysis_revision,
+
+                    based_on_input_revision=(
+                        data.input_revision
+                    ),
+
+                    based_on_transcript_revision=(
+                        data.transcript_revision
+                    ),
+
+                    status=status,
+
+                    # Медицинская срочность остаётся ручной.
+                    priority=None,
+
+                    protocol_version=data.protocol_version,
+
+                    reasons=reasons,
+                    evidence_segment_ids=[],
+
+                    scenario_id=script.script.scenario_id,
+
+                    scenario_version=(
+                        script.script.scenario_version
+                    ),
+
+                    questions=[
+                        question.model_dump(mode="json")
+                        for question in script.questions
+                    ],
+
+                    script_steps=[
+                        step.model_dump(mode="json")
+                        for step in script.script.script_steps
+                    ],
+                )
+
+                session.add(assessment)
+
+                dispatch.audit(
+                    user,
+                    "analysis.updated",
+                    call.id,
+                    call_id=call.id,
+                    revision_before=before,
+                    revision_after=call.revision,
+                )
+
                 return True
+
 
 
 class AnalysisCoordinator:
     """One task per call, bounded concurrency, coalesce repeated input changes."""
-    def __init__(self, port: TriagePort, store=None, timeout: float = 5):
-        self.port, self.store, self.timeout = port, store or AnalysisStore(), timeout
+    
+    def __init__(
+        self,
+        port: TriagePort,
+        store=None,
+        timeout: float = 5,
+        *,
+        corpus: ScenarioCorpus | None = None,
+        allowed_versions: Mapping[str, str] | None = None,
+    ):
+    
+        self.port = port
+        self.store = store or AnalysisStore()
+        self.timeout = timeout
+    
+        self.corpus = (
+            corpus.model_copy(deep=True)
+            if corpus is not None
+            else None
+        )
+    
+        self.allowed_versions = dict(
+            allowed_versions or {}
+        )
+    
         self.tasks: dict[UUID, asyncio.Task] = {}
         self.dirty: set[UUID] = set()
+    
         self.limit = asyncio.Semaphore(1)
         self.closed = False
+
 
     def schedule(self, dispatcher_id: UUID, call_id: UUID) -> bool:
         if self.closed:
@@ -140,29 +411,81 @@ class AnalysisCoordinator:
                 logger.warning("Analysis recovery failed: %s", type(exc).__name__)
             await asyncio.sleep(10)
 
-    async def _run(self, dispatcher_id: UUID, call_id: UUID):
+    
+    async def _run(
+        self,
+        dispatcher_id: UUID,
+        call_id: UUID,
+    ):
         try:
             while call_id in self.dirty:
+
                 self.dirty.discard(call_id)
+
                 async with self.limit:
-                    data = await self.store.input(dispatcher_id, call_id)
+
+                    data = await self.store.input(
+                        dispatcher_id,
+                        call_id,
+                    )
+
                     if data is None:
                         continue
+
+                    started_at = perf_counter()
+
                     try:
                         async with asyncio.timeout(self.timeout):
-                            output = await self.port.analyze(data.model_copy(deep=True))
-                        facts = validated_facts(data, output)
-                        if output.suggestion.status == "unavailable":
-                            facts = None
+                            output = await self.port.analyze(
+                                data.model_copy(deep=True)
+                            )
+
+                        analysis = validate_analysis(
+                            data=data,
+                            output=output,
+                            corpus=self.corpus,
+                            allowed_versions=self.allowed_versions,
+                        )
+
                     except Exception as exc:
-                        logger.warning("Analysis adapter failed: %s", type(exc).__name__)
-                        facts = None
-                    await self.store.apply(dispatcher_id, data, facts)
+
+                        logger.warning(
+                            "Analysis adapter failed: %s",
+                            type(exc).__name__,
+                        )
+
+                        analysis = None
+
+                    finally:
+
+                        logger.info(
+                            "AI analysis: call=%s revision=%s "
+                            "segments=%s elapsed=%.3fs",
+                            data.call_id,
+                            data.input_revision,
+                            len(data.transcript),
+                            perf_counter() - started_at,
+                        )
+
+                    await self.store.apply(
+                        dispatcher_id,
+                        data,
+                        analysis,
+                    )
+
         except Exception as exc:
-            logger.warning("Analysis task failed: %s", type(exc).__name__)
+
+            logger.warning(
+                "Analysis task failed: %s",
+                type(exc).__name__,
+            )
+
         finally:
+
             self.dirty.discard(call_id)
             self.tasks.pop(call_id, None)
+
+
 
     async def close(self):
         self.closed = True

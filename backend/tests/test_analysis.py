@@ -236,13 +236,210 @@ def test_store_rechecks_revision_and_preserves_manual_fact(analysis, monkeypatch
         monkeypatch.setattr(analysis, "DispatchRepository", Dispatch)
         store = analysis.AnalysisStore()
         dispatcher = uuid4()
-        facts = analysis.validated_facts(data, result(data))
-        assert not await store.apply(dispatcher, data, facts)
-        assert not session.added and not session.deleted
-        data = data.model_copy(update={"input_revision": 2})
-        assert await store.apply(dispatcher, data, facts)
-        assert manual.value == 42 and session.deleted == [old]
-        assert len(session.added) == 1 and session.added[0].priority is None
-        assert call.analyzed_input_revision == 2 and call.revision == 4
-        assert not await store.apply(dispatcher, data, facts)
+
+        # 1. Пытаемся сохранить устаревший анализ.
+        validated = analysis.validate_analysis(
+            data,
+            result(data),
+        )
+
+        assert not await store.apply(
+            dispatcher, data, validated
+        )
+
+        assert not session.added
+        assert not session.deleted
+
+        # 2. Формируем анализ актуальной ревизии.
+        data = data.model_copy(
+            update={"input_revision": 2}
+        )
+
+        validated = analysis.validate_analysis(
+            data,
+            result(data),
+        )
+
+        assert await store.apply(
+            dispatcher, data, validated
+        )
+
+        # 3. Проверяем сохранение ручного факта.
+        assert manual.value == 42
+        assert session.deleted == [old]
+
+        assert len(session.added) == 1
+        assert session.added[0].priority is None
+
+        assert call.analyzed_input_revision == 2
+        assert call.revision == 4
+
+        # 4. Проверяем защиту от повторного сохранения.
+        assert not await store.apply(
+            dispatcher, data, validated
+        )
+
     asyncio.run(scenario())
+
+def test_validate_analysis_without_catalog(analysis):
+
+    data = snapshot()
+
+    validated = analysis.validate_analysis(
+        data,
+        result(data),
+    )
+
+    assert validated is not None
+    assert len(validated.facts) == 1
+
+    assert validated.script.questions == []
+    assert validated.script.script.scenario_id is None
+    assert validated.script.script.script_steps == []
+
+
+def test_validate_analysis_unavailable(analysis):
+
+    data = snapshot()
+    output = result(data)
+
+    output.suggestion.status = "unavailable"
+
+    assert analysis.validate_analysis(
+        data,
+        output,
+    ) is None
+
+
+def test_invalid_script_preserves_facts(analysis):
+
+    from backend.app.ai.triage import ScenarioCorpus
+
+    data = snapshot()
+    output = result(data)
+
+    corpus = ScenarioCorpus.model_validate({
+        "protocol_version": data.protocol_version,
+        "review_status": "draft",
+        "scenarios": [
+            {
+                "id": "dizziness",
+                "title": "Учебный шаблон",
+                "primary_fact_code": "dizziness",
+                "retrieval_text": "Головокружение",
+                "steps": [
+                    {
+                        "id": "q_age",
+                        "kind": "question",
+                        "fact_code": "age",
+                        "text": "Сколько вам лет?",
+                    },
+                ],
+            },
+        ],
+    })
+
+    output.scenario_id = "dizziness"
+    output.scenario_version = "wrong-version"
+
+    validated = analysis.validate_analysis(
+        data=data,
+        output=output,
+        corpus=corpus,
+        allowed_versions={
+            "dizziness": "expected-version",
+        },
+    )
+
+    assert validated is not None
+    assert len(validated.facts) == 1
+    assert validated.facts[0].value == 30
+    assert validated.script.questions == []
+
+
+def test_valid_analysis_preserves_script(analysis):
+
+    from backend.app.ai.triage import ScenarioCorpus
+    from backend.app.schemas.models import ScriptStep
+
+    from backend.app.services.script_validation import (
+        scenario_version,
+    )
+
+    data = snapshot()
+
+    data.manual_facts.append(
+        Fact(
+            code="dizziness",
+            source="dispatcher",
+            status="known",
+            value=True,
+        )
+    )
+
+    corpus = ScenarioCorpus.model_validate({
+        "protocol_version": data.protocol_version,
+        "review_status": "draft",
+        "scenarios": [
+            {
+                "id": "dizziness",
+                "title": "Учебный шаблон",
+                "primary_fact_code": "dizziness",
+                "retrieval_text": "Головокружение",
+                "steps": [
+                    {
+                        "id": "q_age",
+                        "kind": "question",
+                        "fact_code": "age",
+                        "text": "Сколько вам лет?",
+                    },
+                ],
+            },
+        ],
+    })
+
+    version = scenario_version(
+        corpus.protocol_version,
+        corpus.scenarios[0],
+    )
+
+    output = result(data)
+
+    output.scenario_id = "dizziness"
+    output.scenario_version = version
+
+    output.script_steps = [
+        ScriptStep(
+            id="q_age",
+            order=1,
+            kind="question",
+            text="Сколько вам лет?",
+            status="pending",
+        )
+    ]
+
+    validated = analysis.validate_analysis(
+        data=data,
+        output=output,
+        corpus=corpus,
+        allowed_versions={
+            "dizziness": version,
+        },
+    )
+
+    assert validated is not None
+
+    assert (
+        validated.script.script.scenario_id
+        == "dizziness"
+    )
+
+    assert (
+        validated.script.script.script_steps[0].status
+        == "completed"
+    )
+
+    assert (
+        validated.script.questions[0].status
+        == "answered"
+    )

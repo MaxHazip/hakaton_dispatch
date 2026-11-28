@@ -10,6 +10,7 @@ from backend.app.schemas.models import (AnalysisRetry, CallCancel, CallCard, Cal
                                        CallStatus, CallSummary, Contact, ContactEdit, Fact, FactEdit, Question,
                                        TranscriptSegment, TriageDecision, TriageEdit, TriageSuggestion)
 from backend.app.services.demo_facts import FIELDS, invalid_field, validate_fact
+from backend.app.schemas.models import ScenarioScript
 
 
 def summary(call: Call, priority: str | None = None) -> CallSummary:
@@ -22,34 +23,154 @@ class CallService:
     def __init__(self, dispatch: DispatchRepository, shifts: ShiftRepository, calls: CallRepository):
         self.dispatch, self.shifts, self.calls = dispatch, shifts, calls
 
-    async def _detail(self, call: Call) -> CallDetail:
-        assessment = await self.calls.assessment(call.id, call.analysis_revision)
-        decision_row = await self.calls.decision(call.id)
-        decision = TriageDecision.model_validate(decision_row, from_attributes=True) if decision_row else None
-        suggestion = TriageSuggestion(status="pending", priority=None)
-        questions = []
-        facts = [Fact.model_validate(row, from_attributes=True) for row in await self.calls.facts(call.id)]
-        if call.analyzed_input_revision != call.analysis_input_revision:
-            facts = [fact for fact in facts if fact.source == "dispatcher"]
-        if (assessment is not None and call.analyzed_input_revision == call.analysis_input_revision
-                and assessment.based_on_input_revision == call.analysis_input_revision
-                and assessment.based_on_transcript_revision == call.transcript_revision):
-            suggestion = TriageSuggestion.model_validate(assessment, from_attributes=True)
-            questions = [Question.model_validate(item) for item in assessment.questions]
-            contact_values = {"callback_phone": call.callback_phone, "location": call.location}
-            for question in questions:
-                if question.fact_code in contact_values:
-                    question.status = "answered" if (contact_values[question.fact_code] or "").strip() else "unanswered"
-        return CallDetail(
-            call=summary(call, decision.priority if decision else None), revision=call.revision,
-            transcript_revision=call.transcript_revision, analysis_revision=call.analysis_revision,
-            analyzed_transcript_revision=call.analyzed_transcript_revision,
-            analysis_input_revision=call.analysis_input_revision, analyzed_input_revision=call.analyzed_input_revision,
-            speech_status=call.speech_status, contact=Contact(callback_phone=call.callback_phone, location=call.location),
-            transcript=[TranscriptSegment.model_validate(row, from_attributes=True) for row in await self.calls.transcript(call.id)],
-            facts=facts,
-            questions=questions, suggestion=suggestion, decision=decision,
+    
+    async def _detail(
+        self,
+        call: Call,
+    ) -> CallDetail:
+
+        assessment = await self.calls.assessment(
+            call.id,
+            call.analysis_revision,
         )
+
+        decision_row = await self.calls.decision(
+            call.id
+        )
+
+        decision = (
+            TriageDecision.model_validate(
+                decision_row,
+                from_attributes=True,
+            )
+            if decision_row
+            else None
+        )
+
+        suggestion = TriageSuggestion(
+            status="pending",
+            priority=None,
+        )
+
+        questions = []
+        script = ScenarioScript()
+
+        facts = [
+            Fact.model_validate(
+                row,
+                from_attributes=True,
+            )
+            for row in await self.calls.facts(call.id)
+        ]
+
+        if (
+            call.analyzed_input_revision
+            != call.analysis_input_revision
+        ):
+
+            facts = [
+                fact
+                for fact in facts
+                if fact.source == "dispatcher"
+            ]
+
+        if (
+            assessment is not None
+            and call.analyzed_input_revision
+            == call.analysis_input_revision
+            and assessment.based_on_input_revision
+            == call.analysis_input_revision
+            and assessment.based_on_transcript_revision
+            == call.transcript_revision
+        ):
+
+            suggestion = TriageSuggestion.model_validate(
+                assessment,
+                from_attributes=True,
+            )
+
+            questions = [
+                Question.model_validate(item)
+                for item in assessment.questions
+            ]
+
+            script = ScenarioScript.model_validate(
+                assessment,
+                from_attributes=True,
+            )
+
+            contact_values = {
+                "callback_phone": call.callback_phone,
+                "location": call.location,
+            }
+
+            for question in questions:
+
+                if question.fact_code in contact_values:
+
+                    question.status = (
+                        "answered"
+                        if (
+                            contact_values[
+                                question.fact_code
+                            ] or ""
+                        ).strip()
+                        else "unanswered"
+                    )
+
+        return CallDetail(
+            call=summary(
+                call,
+                decision.priority if decision else None,
+            ),
+
+            revision=call.revision,
+
+            transcript_revision=(
+                call.transcript_revision
+            ),
+
+            analysis_revision=call.analysis_revision,
+
+            analyzed_transcript_revision=(
+                call.analyzed_transcript_revision
+            ),
+
+            analysis_input_revision=(
+                call.analysis_input_revision
+            ),
+
+            analyzed_input_revision=(
+                call.analyzed_input_revision
+            ),
+
+            speech_status=call.speech_status,
+
+            contact=Contact(
+                callback_phone=call.callback_phone,
+                location=call.location,
+            ),
+
+            transcript=[
+                TranscriptSegment.model_validate(
+                    row,
+                    from_attributes=True,
+                )
+                for row in await self.calls.transcript(
+                    call.id
+                )
+            ],
+
+            facts=facts,
+            questions=questions,
+            suggestion=suggestion,
+            decision=decision,
+
+            scenario_id=script.scenario_id,
+            scenario_version=script.scenario_version,
+            script_steps=script.script_steps,
+        )
+
 
     async def _owned(self, dispatcher_id: UUID, call_id: UUID) -> Call:
         call = await self.calls.owned(dispatcher_id, call_id)

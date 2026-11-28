@@ -7,6 +7,8 @@ import { StressPage } from './Stress'
 import { Workspace } from './Workspace'
 import { SupervisorPage } from './Supervisor'
 import LiveDemo from './LiveDemo'
+import { CallerPage } from './calls/CallerPage'
+import { DispatcherCall } from './calls/DispatcherCall'
 import type { ArchivedCall } from './demo'
 import type { CallCard, CallDetail, CallPage, Dashboard, FactEdit, LoginResponse, PersonalStress, StressHistory, TriageEdit } from './types/contracts'
 
@@ -143,6 +145,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   return <Shell user={session.user} stress={stress?.current ?? undefined} connected onLogout={onLogout}>
     {error && <p className="panel form-error" role="alert">{error}</p>}
     <div hidden={shield}>
+      <DispatcherCall />
       <LiveDemo token={token} detail={detail} setDetail={setDetail} />
       {detail && <Workspace snapshot={detail} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} />}
       {!detail && history.length > 0 && <Workspace snapshot={history[0].snapshot} history={history} reviewed={false} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={() => {}} onFinish={() => {}} />}
@@ -171,6 +174,7 @@ export function App() {
   const home = session ? session.user.role === 'dispatcher' ? '/dispatcher' : '/supervisor' : '/login'
   function logout() { setSession(null); navigate('/login', { replace: true }) }
   return <Routes>
+    <Route path="/caller" element={<CallerPage />} />
     <Route path="/login" element={session ? <Navigate to={home} replace /> : <Login onLogin={value => {setSession(value); navigate(value.user.role === 'dispatcher' ? '/dispatcher' : '/supervisor', { replace: true })}} />} />
     <Route path="/dispatcher/*" element={session?.user.role === 'dispatcher' ? <Dispatcher session={session} onLogout={logout} /> : <Navigate to={home} replace />} />
     <Route path="/supervisor" element={session?.user.role === 'supervisor' ? <Supervisor session={session} onLogout={logout} /> : <Navigate to={home} replace />} />

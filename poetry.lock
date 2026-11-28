@@ -1186,6 +1186,26 @@ files = [
 ]
 
 [[package]]
+name = "smp-contracts"
+version = "1.0.0"
+description = ""
+optional = false
+python-versions = ">=3.10"
+groups = ["main"]
+files = []
+develop = true
+
+[package.dependencies]
+pydantic = ">=2.7,<3"
+
+[package.extras]
+dev = ["fastapi (>=0.110,<1)", "httpx (>=0.27,<1)", "pytest (>=8,<10)"]
+
+[package.source]
+type = "directory"
+url = "../contracts"
+
+[[package]]
 name = "sqlalchemy"
 version = "2.1.9"
 description = "Database Abstraction Library"
@@ -1659,4 +1679,4 @@ files = [
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.14"
-content-hash = "9133f8b87c83471de1efc4996a61c68ee0d2b43bb52b0417e67e2a76304d372c"
+content-hash = "fb4317c4242b33fe34299315d340ca66f58f53844d40356d83f0d889fda0c874"

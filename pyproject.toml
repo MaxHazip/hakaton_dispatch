@@ -15,10 +15,14 @@ dependencies = [
     "pydantic-settings (>=2.16.3,<3.0.0)",
     "pyjwt (>=2.15.1,<3.0.0)",
     "pwdlib[argon2] (>=0.4.2,<0.5.0)",
-    "python-multipart (>=0.0.34,<0.0.35)"
+    "python-multipart (>=0.0.34,<0.0.35)",
+    "smp-contracts @ file:///home/superuser/%D0%A0%D0%B0%D0%B1%D0%BE%D1%87%D0%B8%D0%B9%20%D1%81%D1%82%D0%BE%D0%BB/contracts"
 ]
 
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.poetry.dependencies]
+smp-contracts = {develop = true}

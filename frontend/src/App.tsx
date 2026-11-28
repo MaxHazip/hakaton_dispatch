@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import LiveDemo from './LiveDemo'
 
 type ServiceStatus = 'checking' | 'ok' | 'unavailable'
 
@@ -57,6 +58,7 @@ export default function App() {
         <div><dt>PostgreSQL</dt><dd data-status={database}>{labels[database]}</dd></div>
       </dl>
       <button onClick={refresh}>Проверить снова</button>
+      <LiveDemo />
     </main>
   )
 }

@@ -9,11 +9,17 @@ from backend.app.api.auth import router as auth_router
 from backend.app.api.shifts import router as shifts_router
 from backend.app.api.calls import router as calls_router
 from backend.app.core.errors import register_error_handlers
+from backend.app.websocket.calls import router as call_stream_router
+from backend.app.core.config import settings
+from backend.app.ai.local_speech import LocalWhisperRecognizer, WindowSpeechPort
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
+        if settings.ASR_MODEL_PATH is not None:
+            recognizer = LocalWhisperRecognizer(settings.ASR_MODEL_PATH)
+            app.state.speech_port_factory = lambda: WindowSpeechPort(recognizer, settings.ASR_WINDOW_MS)
         yield
     finally:
         await database.engine.dispose()
@@ -24,6 +30,7 @@ register_error_handlers(app)
 app.include_router(auth_router)
 app.include_router(shifts_router)
 app.include_router(calls_router)
+app.include_router(call_stream_router)
 
 
 @app.get("/")

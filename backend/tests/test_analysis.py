@@ -30,6 +30,53 @@ def result(data):
                                  evidence_segment_ids=[data.transcript[0].id])])
 
 
+def test_speech_schedules_analysis_only_after_transaction(analysis, monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from backend.app.schemas.models import SpeechBatch
+    from backend.app.services import speech
+
+    data = snapshot()
+    dispatcher = uuid4()
+    row = SimpleNamespace(id=data.call_id, shift_id=uuid4(), status="active", source="dual_channel",
+                          speech_status="open", revision=0, transcript_revision=0, analysis_input_revision=0)
+    events = []
+    class Session:
+        async def get(self, *_): return None
+        def add(self, _): events.append("insert")
+        async def flush(self): pass
+    @asynccontextmanager
+    async def maker(): yield Session()
+    class Dispatch:
+        def __init__(self, *_): pass
+        @asynccontextmanager
+        async def transaction(self, *_):
+            yield object()
+            events.append("commit")
+        def audit(self, *_args, **_kwargs): pass
+    class Calls:
+        def __init__(self, *_): pass
+        async def owned(self, *_): return row
+    class Coordinator:
+        def schedule(self, user_id, call_id):
+            assert (user_id, call_id) == (dispatcher, data.call_id)
+            events.append("schedule")
+    monkeypatch.setattr(speech, "async_session_maker", maker)
+    monkeypatch.setattr(speech, "DispatchRepository", Dispatch)
+    monkeypatch.setattr(speech, "CallRepository", Calls)
+    store = speech.SpeechStore(dispatcher, data.call_id, Coordinator())
+    assert asyncio.run(store.transition("open", [SpeechBatch(call_id=data.call_id, final_segments=data.transcript)]))
+    assert events == ["insert", "commit", "schedule"]
+    assert row.transcript_revision == row.analysis_input_revision == 1
+
+
+def test_local_ai_smoke_checks_synthetic_fact(analysis):
+    from scripts.check_demo_ai import check
+    class Port:
+        async def analyze(self, data): return result(data)
+    asyncio.run(check(Port()))
+
+
 @pytest.mark.parametrize("error", ["call", "revision", "transcript", "evidence", "duplicate", "source", "type", "unit", "code"])
 def test_reject_invalid_output(analysis, error):
     data = snapshot()

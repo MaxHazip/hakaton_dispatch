@@ -1,4 +1,4 @@
-"""Authenticated demo call stream; one active connection per call per process."""
+"""Authenticated demo/live call stream; one active connection per call per process."""
 import asyncio
 from uuid import UUID
 
@@ -71,7 +71,7 @@ async def call_stream(ws: WebSocket, call_id: UUID):
         await send(ws, WSAuthed())
         buffer = AudioBuffer(call_id)
         # No automatic restart with partial transcription: preserve committed text.
-        if detail.call.status == "active" and detail.call.source == "demo_replay" and detail.speech_status == "open":
+        if detail.call.status == "active" and detail.call.source in ("demo_replay", "dual_channel") and detail.speech_status == "open":
             factory = getattr(ws.app.state, "speech_port_factory", None)
             if factory is None or detail.transcript_revision:
                 await store.transition("failed")
@@ -83,7 +83,7 @@ async def call_stream(ws: WebSocket, call_id: UUID):
                     await store.transition("failed")
                     detail = await store.snapshot()
                 else:
-                    worker = asyncio.create_task(SpeechWorker(buffer, store, port).run())
+                    worker = asyncio.create_task(SpeechWorker(buffer, store, port, timeout=settings.ASR_TIMEOUT_SECONDS).run())
         elif detail.call.status == "active" and detail.speech_status == "draining":
             await store.transition("failed")
             detail = await store.snapshot()
@@ -119,7 +119,7 @@ async def call_stream(ws: WebSocket, call_id: UUID):
                         receive_task = asyncio.create_task(receive_frame(ws))
                         continue
                     if (worker is None or worker.done() or detail.call.status != "active"
-                            or detail.call.source != "demo_replay" or detail.speech_status not in ("open", "draining")):
+                            or detail.call.source not in ("demo_replay", "dual_channel") or detail.speech_status not in ("open", "draining")):
                         raise AppError(409, "AUDIO_ENDED", "Аудиопоток недоступен; используйте ручной режим")
                     if isinstance(frame, WSAudio):
                         await send(ws, buffer.accept(frame.data))

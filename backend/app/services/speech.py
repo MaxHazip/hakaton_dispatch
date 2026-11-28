@@ -3,12 +3,13 @@ from uuid import UUID
 
 from backend.app.core.database import async_session_maker
 from backend.app.core.errors import AppError
-from backend.app.models import TranscriptSegment as SegmentRow
+from backend.app.models import TranscriptSegment as SegmentRow, CallFact, TriageAssessment
 from backend.app.repositories.calls import CallRepository
 from backend.app.repositories.dispatch import DispatchRepository
 from backend.app.repositories.shifts import ShiftRepository
 from backend.app.schemas.models import SpeechBatch, TranscriptSegment
 from backend.app.services.calls import CallService
+from backend.app.services.demo_extraction import extract_explicit_age
 
 
 class SpeechStore:
@@ -60,6 +61,24 @@ class SpeechStore:
                 if added:
                     call.transcript_revision += 1
                     call.analysis_input_revision += 1
+                    segments = [TranscriptSegment.model_validate(row, from_attributes=True)
+                                for row in await calls.transcript(call.id)]
+                    age = extract_explicit_age(segments)
+                    row = await session.get(CallFact, (call.id, "age"))
+                    if row is None or row.source != "dispatcher":
+                        if row is None:
+                            row = CallFact(call_id=call.id, code="age")
+                            session.add(row)
+                        row.status, row.value, row.unit = age.status, age.value, age.unit
+                        row.source, row.evidence_segment_ids = age.source, age.evidence_segment_ids
+                    call.analysis_revision += 1
+                    call.analyzed_input_revision = call.analysis_input_revision
+                    call.analyzed_transcript_revision = call.transcript_revision
+                    session.add(TriageAssessment(call_id=call.id, revision=call.analysis_revision,
+                        based_on_input_revision=call.analysis_input_revision,
+                        based_on_transcript_revision=call.transcript_revision, status="insufficient_data",
+                        priority=None, protocol_version="demo-data-entry-v1", reasons=["Проверьте расшифровку и заполните карточку вручную"],
+                        evidence_segment_ids=[], questions=[]))
                 if added or call.speech_status != status:
                     call.speech_status = status
                     call.revision += 1

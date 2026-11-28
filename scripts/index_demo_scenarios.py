@@ -8,6 +8,7 @@ from backend.app.core.config import ROOT_DIR, settings
 from backend.app.core.database import async_session_maker, engine
 from backend.app.services.knowledge import KnowledgeService
 from backend.app.services.scenario_index import build_index, build_query
+from backend.app.services.catalog_index import build_catalog_index, build_catalog_query, verified_hits
 
 
 async def run(action: str):
@@ -21,6 +22,10 @@ async def run(action: str):
             async with async_session_maker() as session:
                 document_id = await KnowledgeService(session).import_reference(data)
             print(f"Indexed {len(data.chunks)} synthetic retrieval texts: {document_id}")
+            catalog = await asyncio.to_thread(build_catalog_index, corpus, encoder.encode)
+            async with async_session_maker() as session:
+                catalog_id = await KnowledgeService(session).import_reference(catalog)
+            print(f"Indexed {len(catalog.chunks)} synthetic question scenarios: {catalog_id}")
         else:
             for scenario in corpus.scenarios:
                 vector = await asyncio.to_thread(encoder.encode, "query: " + scenario.retrieval_text)
@@ -28,7 +33,11 @@ async def run(action: str):
                     hits = await KnowledgeService(session).search(build_query(corpus, vector))
                 if not hits or not any(hit.section == scenario.id and hit.content == scenario.retrieval_text for hit in hits):
                     raise RuntimeError("Indexed text missing from retrieval results; run index first")
-                print(f"{scenario.id}: retrieved; top={hits[0].section}")
+                async with async_session_maker() as session:
+                    catalog_hits = await KnowledgeService(session).search(build_catalog_query(corpus, vector))
+                if scenario.id not in {item.id for item in verified_hits(corpus, catalog_hits)}:
+                    raise RuntimeError("Question catalogue missing; run index first")
+                print(f"{scenario.id}: retrieved; top={hits[0].section}; catalogue OK")
             print("RAG OK: synthetic index retrieval only, not scenario applicability or urgency.")
     finally:
         await engine.dispose()

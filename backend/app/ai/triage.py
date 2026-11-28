@@ -107,6 +107,7 @@ class LocalTriage:
     def __init__(
         self, corpus: ScenarioCorpus, encode: Callable[[str], Sequence[float]],
         extract: Callable[[list[TranscriptSegment]], Observations], *, timeout_seconds: float = DEFAULT_ANALYSIS_TIMEOUT,
+        extract_only: bool = False,
     ):
         if timeout_seconds <= 0:
             raise ValueError("Analysis timeout must be positive")
@@ -115,8 +116,17 @@ class LocalTriage:
         self._extract = extract
         self._timeout_seconds = timeout_seconds
         self._worker = Lock()
-        self._passages = {scenario.id: tuple(encode("passage: " + scenario.retrieval_text))
+        self._extract_only = extract_only
+        self._passages = {} if extract_only else {scenario.id: tuple(encode("passage: " + scenario.retrieval_text))
                           for scenario in corpus.scenarios}
+
+    def query_vector(self, text: str) -> tuple[float, ...]:
+        if not self._worker.acquire(blocking=False):
+            raise AIUnavailable("Local encoder busy")
+        try:
+            return tuple(self._encode("query: " + text))
+        finally:
+            self._worker.release()
 
     def _output(
         self, data: TriageInput, status: AnalysisStatus, reason: str, *, facts: Iterable[Fact] = (),
@@ -168,6 +178,8 @@ class LocalTriage:
         manual = {fact.code: fact for fact in data.manual_facts if fact.source == "dispatcher"}
         effective = {**verified, **manual}
         facts = [fact for code, fact in verified.items() if code not in manual]
+        if self._extract_only:
+            return self._output(data, "insufficient_data", "Факты извлечены; сценарий проверяется отдельно.", facts=facts)
         applicable = [scenario for scenario in self._corpus.scenarios
                       if (complaint := effective.get(scenario.primary_fact_code)) is not None
                       and complaint.status == "known" and complaint.value is True]
@@ -219,9 +231,9 @@ class LocalTriage:
 
 def create_local_triage(corpus_path: Path, model_dir: Path, *, ollama_url: str = "http://127.0.0.1:11434",
                         ollama_model: str = "qwen3:4b", ollama_timeout: float = DEFAULT_OLLAMA_TIMEOUT,
-                        analysis_timeout: float = DEFAULT_ANALYSIS_TIMEOUT) -> LocalTriage:
+                        analysis_timeout: float = DEFAULT_ANALYSIS_TIMEOUT, extract_only: bool = False) -> LocalTriage:
     """Load the approved or draft corpus and models once at backend startup."""
     corpus = ScenarioCorpus.model_validate_json(corpus_path.read_bytes())
     provider = LocalOllama(ollama_url, model=ollama_model, timeout_seconds=ollama_timeout)
     encoder = E5Encoder(model_dir)
-    return LocalTriage(corpus, encoder.encode, provider.extract, timeout_seconds=analysis_timeout)
+    return LocalTriage(corpus, encoder.encode, provider.extract, timeout_seconds=analysis_timeout, extract_only=extract_only)

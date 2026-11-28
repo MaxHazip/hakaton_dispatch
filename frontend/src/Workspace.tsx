@@ -75,20 +75,20 @@ function CallScript({ snapshot, archived = false, connected = false, onEditFact 
       <ul className="fact-list">
         {manualChecklist(snapshot.facts, snapshot.transcript).map(item => <li key={item.code}><span>{item.label}</span><strong>{item.status}{item.ambiguous.map((entry, index) => <small className="ambiguous-quote" key={`${entry.id}-${index}`}>В записи: «{entry.text}»</small>)}</strong>{!archived && snapshot.call.status === 'active' && onEditFact && <button className="evidence-link" type="button" aria-label={`Исправить: ${item.label}`} onClick={() => onEditFact(item.code)}>Изменить</button>}</li>)}
       </ul>
-      <p className="analysis-reason">Утверждённый сценарий опроса пока не подключён. Это поля карточки, а не медицинская рекомендация.</p>
+      <p className="analysis-reason">Подходящий учебный шаблон из базы знаний пока не найден. Это поля карточки, а не медицинская рекомендация.</p>
     </section>
   )
   const next = snapshot.questions.find((item) => item.status !== 'answered')
   return (
     <section className="panel script-panel">
-      <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Скрипт разговора'} caption={connected ? 'Учебный шаблон сбора данных; срочность определяет диспетчер' : 'Учебный порядок уточнений'} />
+      <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Скрипт разговора'} caption={connected ? 'Вопросы из версионированной базы знаний; не клинический протокол' : 'Учебный порядок уточнений'} />
       <ol className="script-list">
         {snapshot.questions.map((question, index) => {
           const current = question.id === next?.id && snapshot.call.status === 'active'
           return (
             <li className={current ? 'script-current' : undefined} key={question.id} aria-current={current ? 'step' : undefined}>
               <span className="step-number">{question.status === 'answered' ? <Check size={15} /> : index + 1}</span>
-              <div>{current && <small>Спросить сейчас</small>}<strong>{question.text}</strong></div>
+              <div>{current && <small>Следующее незаполненное поле</small>}<strong>{question.text}</strong></div>
             </li>
           )
         })}

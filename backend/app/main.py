@@ -20,7 +20,9 @@ from backend.app.websocket.calls import router as call_stream_router
 from backend.app.websocket.dashboard import router as dashboard_stream_router
 from backend.app.core.config import settings
 from backend.app.ai.speech import FasterWhisperSpeech
-from backend.app.ai.triage import create_local_triage
+from backend.app.ai.triage import ScenarioCorpus, create_local_triage
+from backend.app.services.database_triage import DatabaseTriage, search_catalog
+from backend.app.services.script_validation import scenario_version
 from backend.app.ai.stress import ExperimentalStress
 
 logger = logging.getLogger(__name__)
@@ -40,10 +42,17 @@ async def lifespan(app: FastAPI):
         elif settings.AI_E5_MODEL_PATH is not None:
             try:
                 from backend.app.core.config import ROOT_DIR
-                port = await asyncio.to_thread(create_local_triage, ROOT_DIR / "demo/scenarios/rag-corpus.v1.json",
+                corpus_path = ROOT_DIR / "demo/scenarios/rag-corpus.v1.json"
+                corpus = ScenarioCorpus.model_validate_json(corpus_path.read_bytes())
+                local = await asyncio.to_thread(create_local_triage, corpus_path,
                     settings.AI_E5_MODEL_PATH, ollama_url=settings.AI_OLLAMA_URL, ollama_model=settings.AI_OLLAMA_MODEL,
-                    ollama_timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS - 2, analysis_timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS - 1)
-                coordinator = AnalysisCoordinator(port, timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS)
+                    ollama_timeout=max(1, settings.AI_ANALYSIS_TIMEOUT_SECONDS - 5),
+                    analysis_timeout=max(2, settings.AI_ANALYSIS_TIMEOUT_SECONDS - 4), extract_only=True)
+                port = DatabaseTriage(local, corpus, lambda vector: search_catalog(corpus, vector))
+                versions = {s.id: scenario_version(corpus.protocol_version, s)
+                            for s in corpus.scenarios if s.id in {"dizziness", "chest_pain"}}
+                coordinator = AnalysisCoordinator(port, timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS,
+                    corpus=corpus, allowed_versions=versions)
             except Exception as exc:
                 logger.warning("Local triage unavailable: %s", type(exc).__name__)
         if coordinator is not None:

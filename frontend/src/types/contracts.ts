@@ -109,6 +109,20 @@ export interface Question {
   status: "unanswered" | "answered" | "needs_review";
 }
 
+export interface ScriptStep {
+  id: string;
+  order: number;
+  kind: "question" | "action";
+  text: string;
+  status: "pending" | "completed" | "skipped";
+}
+
+export interface ScenarioScript {
+  scenario_id: string | null;
+  scenario_version: string | null;
+  script_steps: Array<ScriptStep>;
+}
+
 export interface TriageSuggestion {
   status: "pending" | "ready" | "insufficient_data" | "unavailable";
   priority: "green" | "yellow" | "red" | null;
@@ -144,6 +158,9 @@ export interface CallSummary {
 }
 
 export interface CallDetail {
+  scenario_id: string | null;
+  scenario_version: string | null;
+  script_steps: Array<ScriptStep>;
   call: CallSummary;
   revision: number;
   transcript_revision: number;
@@ -318,6 +335,9 @@ export interface TriageInput {
 }
 
 export interface TriageOutput {
+  scenario_id: string | null;
+  scenario_version: string | null;
+  script_steps: Array<ScriptStep>;
   call_id: string;
   based_on_transcript_revision: number;
   based_on_input_revision: number;

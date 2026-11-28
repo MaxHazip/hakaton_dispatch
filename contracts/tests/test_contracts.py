@@ -22,6 +22,27 @@ def test_invalid_audio():
 def test_no_priority_from_insufficient_data():
     d=read('triage-output')['suggestion']; d['priority']='green'
     with pytest.raises(ValidationError): m.TriageSuggestion.model_validate(d)
+
+def test_versioned_script_contract():
+    old = read('triage-output')
+    for key in ('script_steps', 'scenario_id', 'scenario_version'):
+        old.pop(key, None)
+    assert m.TriageOutput.model_validate(old).script_steps == []
+    step = dict(id='review_transcript', order=0, kind='action', text='Проверить расшифровку', status='pending')
+    new = old | dict(scenario_id='synthetic_review', scenario_version='1', script_steps=[step])
+    assert m.TriageOutput.model_validate(new).script_steps[0].id == step['id']
+    with pytest.raises(ValidationError): m.TriageOutput.model_validate(new | {'scenario_version': None})
+    with pytest.raises(ValidationError): m.TriageOutput.model_validate(new | {'script_steps': [step, step]})
+    with pytest.raises(ValidationError): m.TriageOutput.model_validate(new | {'script_steps': [step | {'order': 2}, step | {'id': 'other'}]})
+
+def test_shared_seven_fact_catalogue():
+    from backend.app.schemas.facts import FACT_FIELDS, valid_fact_value
+    assert len(FACT_FIELDS) == 7
+    assert valid_fact_value('complaint', 'Учебная запись')
+    assert valid_fact_value('symptom_onset', 'Со слов участника')
+    assert valid_fact_value('loss_of_consciousness', False)
+    assert not valid_fact_value('loss_of_consciousness', 'false')
+    assert not valid_fact_value('complaint', ' ')
 def test_unknown_stress_not_green():
     d=read('stress-result'); d['zone']='green'
     with pytest.raises(ValidationError): m.StressResult.model_validate(d)

@@ -63,7 +63,9 @@ def test_initial_migration_offline():
     for table in EXPECTED_TABLES:
         assert f"CREATE TABLE {table} (" in sql
     assert sql.index("CREATE EXTENSION") < sql.index("CREATE TABLE knowledge_embeddings")
-    result = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0001_dispatch_models:base", "--sql"],
+    assert "ALTER TABLE triage_assessments ADD COLUMN scenario_id" in sql
+    assert "ALTER TABLE triage_assessments ADD COLUMN script_steps" in sql
+    result = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0002_scenario_script:base", "--sql"],
                             cwd=ROOT, env=env, capture_output=True, text=True, check=True)
     for table in EXPECTED_TABLES:
         assert f"DROP TABLE {table};" in result.stdout

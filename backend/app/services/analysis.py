@@ -12,6 +12,7 @@ from backend.app.repositories.calls import CallRepository
 from backend.app.repositories.dispatch import DispatchRepository
 from backend.app.schemas.models import Fact, Pressure, TranscriptSegment, TriageInput, TriageOutput
 from backend.app.services.demo_facts import FIELDS
+from backend.app.schemas.facts import valid_fact_value
 
 logger = logging.getLogger(__name__)
 PROTOCOL = "demo-data-entry-v1"
@@ -31,8 +32,8 @@ def validated_facts(data: TriageInput, output: TriageOutput) -> list[Fact]:
         seen.add(fact.code)
         if not set(fact.evidence_segment_ids) <= segment_ids:
             raise ValueError("Evidence outside the current input")
-        value_type, unit = FIELDS[fact.code]
-        if fact.status == "known" and type(fact.value) is not value_type:
+        _, unit = FIELDS[fact.code]
+        if fact.status == "known" and not valid_fact_value(fact.code, fact.value):
             raise ValueError("Invalid fact type")
         if fact.unit not in (None, unit):
             raise ValueError("Invalid unit")

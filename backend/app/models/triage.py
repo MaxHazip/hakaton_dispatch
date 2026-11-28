@@ -38,6 +38,7 @@ class TriageAssessment(Base):
         UniqueConstraint("call_id", "revision", name="uq_triage_assessments_call_revision"),
         CheckConstraint("revision >= 0 AND based_on_transcript_revision >= 0 AND based_on_input_revision >= 0", name="revisions_nonnegative"),
         CheckConstraint("priority IS NULL OR (status = 'ready' AND protocol_version IS NOT NULL AND length(protocol_version) > 0 AND cardinality(reasons) > 0 AND cardinality(evidence_segment_ids) > 0)", name="priority_evidence"),
+        CheckConstraint("(scenario_id IS NULL) = (scenario_version IS NULL) AND (scenario_id IS NOT NULL OR script_steps = '[]'::jsonb)", name="scenario_script_pair"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -52,6 +53,9 @@ class TriageAssessment(Base):
     reasons: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'::text[]"))
     evidence_segment_ids: Mapped[list[UUID]] = mapped_column(ARRAY(PG_UUID(as_uuid=True)), server_default=text("'{}'::uuid[]"))
     questions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    scenario_id: Mapped[str | None] = mapped_column(String(80))
+    scenario_version: Mapped[str | None] = mapped_column(String(200))
+    script_steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     call: Mapped["Call"] = relationship(lazy="raise")
 
 

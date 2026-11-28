@@ -13,11 +13,11 @@ seg=save('segment',m.TranscriptSegment,dict(id=uid(5),speaker='caller',text='М�
 seg2=dict(id=uid(6),speaker='dispatcher',text='Уточните, пожалуйста, адрес.',start_ms=3200,end_ms=5100,confidence=.95)
 facts=[dict(code='age',status='known',value=65,unit='years',source='ai',evidence_segment_ids=[uid(5)]),dict(code='chest_pain',status='known',value=True,source='ai',evidence_segment_ids=[uid(5)]),dict(code='shortness_of_breath',status='unknown',value=None,source='ai')]
 questions=[dict(id='q_location',text='Уточните адрес вызова.',fact_code='location',status='unanswered')]
-suggestion=dict(status='insufficient_data',priority=None,reasons=['Демонстрационный протокол не подтверждён специалистом.'],evidence_segment_ids=[uid(5)],protocol_version='demo-unvalidated-v1')
+suggestion=dict(status='insufficient_data',priority=None,reasons=['Демонстрационный протокол не подтверждён специалистом.'],evidence_segment_ids=[uid(5)],protocol_version='demo-data-entry-v1')
 call=dict(id=uid(4),shift_id=uid(3),dispatcher_id=uid(1),status='active',source='demo_replay',started_at=now)
 detail=save('call-detail',m.CallDetail,dict(call=call,revision=3,transcript_revision=2,analysis_revision=1,analyzed_transcript_revision=2,analysis_input_revision=2,analyzed_input_revision=2,speech_status='open',contact={},transcript=[seg,seg2],facts=facts,questions=questions,suggestion=suggestion))
 save('call-page',m.CallPage,dict(items=[call],total=1,limit=20,offset=0))
-save('triage-input',m.TriageInput,dict(call_id=uid(4),transcript_revision=2,input_revision=2,transcript=[seg,seg2],manual_facts=[],protocol_version='demo-unvalidated-v1'))
+save('triage-input',m.TriageInput,dict(call_id=uid(4),transcript_revision=2,input_revision=2,transcript=[seg,seg2],manual_facts=[],protocol_version='demo-data-entry-v1'))
 save('triage-output',m.TriageOutput,dict(call_id=uid(4),based_on_transcript_revision=2,based_on_input_revision=2,facts=facts,questions=questions,suggestion=suggestion))
 features=dict(window_start_ms=0,window_end_ms=5100,voiced_seconds=1.5,speech_rate_wpm=110,pitch_median_hz=135,rms_dbfs=-22,pause_ratio=.45,quality='low')
 save('speech-batch',m.SpeechBatch,dict(call_id=uid(4),final_segments=[seg,seg2],dispatcher_acoustics=dict(features=features)))

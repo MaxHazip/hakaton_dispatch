@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Activity, ArrowRight } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -10,7 +10,7 @@ import type { DemoRoster } from './demoRoster'
 import LiveDemo from './LiveDemo'
 import { factNames, factEditorValue } from './manualChecklist'
 import type { ArchivedCall } from './demo'
-import type { CallCard, CallDetail, CallPage, Dashboard, FactEdit, LoginResponse, PersonalStress, StressHistory, TriageEdit } from './types/contracts'
+import type { CallCard, CallDetail, CallPage, CallSummary, Dashboard, FactEdit, LoginResponse, PersonalStress, StressHistory, TriageEdit } from './types/contracts'
 
 async function api<T>(path: string, token = '', method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`/api/v1${path}`, { method, cache: 'no-store', headers: {
@@ -73,15 +73,36 @@ function FactEditor({ detail, onSave, initialCode }: { detail: CallDetail; onSav
 function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: () => void }) {
   const token = session.access_token
   const [detail, setDetail] = useState<CallDetail | null>(null), [history, setHistory] = useState<ArchivedCall[]>([])
+  const [view, setView] = useState<'call' | 'history'>('call')
+  const [cancelled, setCancelled] = useState<CallSummary[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false), [historyError, setHistoryError] = useState('')
+  const historyRequest = useRef(0)
   const [stress, setStress] = useState<PersonalStress | null>(null), [points, setPoints] = useState<StressHistory['points']>([])
   const [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [override, setOverride] = useState(''), [location, setLocation] = useState(''), [phone, setPhone] = useState('')
   const [editField, setEditField] = useState({ code: 'age', selection: 0 })
   const shield = useLocation().pathname.endsWith('/shield')
   async function loadHistory() {
-    const page = await api<CallPage>('/calls?status=completed&limit=20', token)
-    const records = await Promise.all(page.items.map(async call => ({ snapshot: await api<CallDetail>(`/calls/${call.id}`, token), card: await api<CallCard>(`/calls/${call.id}/card`, token) })))
-    setHistory(records)
+    const request = ++historyRequest.current
+    setHistoryLoading(true); setHistoryError('')
+    try {
+      const [page, cancelledPage] = await Promise.all([
+        api<CallPage>('/calls?status=completed&limit=20', token),
+        api<CallPage>('/calls?status=cancelled&limit=20', token),
+      ])
+      const records = await Promise.allSettled(page.items.map(async call => ({
+        snapshot: await api<CallDetail>(`/calls/${call.id}`, token),
+        card: await api<CallCard>(`/calls/${call.id}/card`, token),
+      })))
+      if (request !== historyRequest.current) return
+      setHistory(records.flatMap(record => record.status === 'fulfilled' ? [record.value] : []))
+      setCancelled(cancelledPage.items)
+      if (records.some(record => record.status === 'rejected')) setHistoryError('Часть сохранённых карточек не удалось загрузить. Повторите запрос.')
+    } catch (e) {
+      if (request === historyRequest.current) setHistoryError(String(e))
+    } finally {
+      if (request === historyRequest.current) setHistoryLoading(false)
+    }
   }
   useEffect(() => {
     let active = true
@@ -92,13 +113,14 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
           const snapshot = await api<CallDetail>(`/calls/${page.items[0].id}`, token)
           if (active) setDetail(old => old?.call.id === snapshot.call.id && old.revision > snapshot.revision ? old : snapshot)
         }
-        if (active) await loadHistory()
       } catch (e) { if (active) setError(String(e)) }
     }
     void load(); return () => { active = false }
   }, [token])
   const callId = detail?.call.id
   const callStatus = detail?.call.status
+  useEffect(() => { void loadHistory(); return () => { historyRequest.current++ } }, [token, view, callStatus])
+  useEffect(() => { setOverride('') }, [callId])
   useEffect(() => {
     if (!callId || callStatus !== 'active') return
     let stopped = false
@@ -140,7 +162,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
     try {
       const card = await api<CallCard>(`/calls/${detail.call.id}/finish`, token, 'POST', { expected_revision: detail.revision, manual_override_reason: override })
       const next = await api<CallDetail>(`/calls/${detail.call.id}`, token)
-      setDetail(next); setHistory(old => [{card, snapshot: next}, ...old.filter(record => record.card.call_id !== card.call_id)]); setOverride('')
+      setDetail(next); setHistory(old => [{card, snapshot: next}, ...old.filter(record => record.card.call_id !== card.call_id)]); setOverride(''); setView('history')
     } catch (e) { setError(String(e)) } finally { setBusy(false) }
   }
   async function retryAnalysis() {
@@ -159,13 +181,11 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   return <Shell user={session.user} stress={stress?.current ?? undefined} connected onLogout={onLogout}>
     {error && <p className="panel form-error" role="alert">{error}</p>}
     <div hidden={shield}>
-      <LiveDemo token={token} detail={detail} setDetail={setDetail} />
-      {detail && <Workspace snapshot={detail} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} onEditFact={openFactEditor} />}
-      {!detail && history.length > 0 && <Workspace snapshot={history[0].snapshot} history={history} reviewed={false} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={() => {}} onFinish={() => {}} />}
-      {detail?.call.status === 'active' && <>
+      <div hidden={view === 'history'}><LiveDemo token={token} detail={detail} setDetail={setDetail} /></div>
+      <Workspace snapshot={detail} history={history} cancelled={cancelled} historyLoading={historyLoading} historyError={historyError} onRefreshHistory={() => void loadHistory()} controlledView={view} onViewChange={setView} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} onEditFact={openFactEditor} manualOverride={override} onManualOverrideChange={setOverride} />
+      {view === 'call' && detail?.call.status === 'active' && <>
         <form className="panel decision-form" onSubmit={e => {e.preventDefault(); void update('/contact', { expected_revision: detail.revision, contact: {location: location || null, callback_phone: phone || null} })}}><h3>Контакт</h3><label>Учебный адрес<input value={location} onChange={e => setLocation(e.target.value)} /></label><label>Учебный номер<input value={phone} onChange={e => setPhone(e.target.value)} /></label><button className="button button-secondary" disabled={busy}>Сохранить контакт</button></form>
         <FactEditor key={`${detail.call.id}:${editField.selection}`} detail={detail} initialCode={editField.code} onSave={(code, body) => void update(`/facts/${code}`, body)} />
-        <section className="panel decision-form"><label>Причина ручного завершения<input value={override} maxLength={500} onChange={e => setOverride(e.target.value)} /></label><p>После завершения аудио подтвердите актуальное ручное решение и сохраните карточку.</p></section>
       </>}
     </div>
     {shield && <StressPage index={0} onNext={() => {}} livePoints={points} />}
@@ -175,6 +195,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
 function Supervisor({ session, onLogout }: { session: LoginResponse; onLogout: () => void }) {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null), [error, setError] = useState('')
   const [roster, setRoster] = useState<DemoRoster | null>(null)
+  const [preview, setPreview] = useState(false)
   const token = session.access_token
   async function refresh() {
     try {
@@ -184,7 +205,15 @@ function Supervisor({ session, onLogout }: { session: LoginResponse; onLogout: (
   }
   useEffect(() => { void refresh(); const timer = setInterval(() => void refresh(), 5000); return () => clearInterval(timer) }, [token])
   async function acknowledge(id: string) { try { await api(`/alerts/${id}/ack`, token, 'POST'); await refresh() } catch (e) { setError(String(e)) } }
-  return <Shell user={session.user} onLogout={onLogout} connected>{error && <p role="alert">{error}</p>}{dashboard ? <SupervisorPage liveDashboard={dashboard} liveRoster={roster} onAcknowledge={id => void acknowledge(id)} /> : <p>Загрузка агрегатов…</p>}</Shell>
+  return <Shell user={session.user} onLogout={onLogout} connected>
+    <section className="panel">
+      <strong>{preview ? 'Учебная витрина · синтетические данные, не из БД' : 'Режим API · данные своего подразделения'}</strong>
+      <p className="analysis-reason">{preview ? 'Вымышленные сотрудники и индексы для показа жюри. Действия в витрине не изменяют БД.' : 'Для демонстрации интерфейса при недостатке измерений можно открыть отдельную синтетическую витрину.'}</p>
+      <button className="button button-secondary" type="button" onClick={() => setPreview(value => !value)}>{preview ? 'Вернуться к данным API' : 'Открыть учебную витрину'}</button>
+    </section>
+    {!preview && error && <p role="alert">{error}</p>}
+    {preview ? <SupervisorPage key="preview" /> : dashboard ? <SupervisorPage key="api" liveDashboard={dashboard} liveRoster={roster} onAcknowledge={id => void acknowledge(id)} /> : <p>Загрузка агрегатов…</p>}
+  </Shell>
 }
 
 export function App() {

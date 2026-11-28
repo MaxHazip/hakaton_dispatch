@@ -85,8 +85,9 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
       </select></label>}</div> : null}
       <button className="button button-primary" disabled={busy || active || (mode === 'live' ? !callerDevice || !dispatcherDevice || callerDevice === dispatcherDevice : mode === 'caller_only' ? !callerDevice : false)} onClick={() => void start()}>Начать учебный вызов</button>
       <button disabled={!active || busy || detail.speech_status !== 'open'} onClick={() => capture.current?.stop()}>Остановить аудио</button>
-      <button disabled={busy || !active} onClick={() => void cancel()}>Отменить учебный вызов</button>
+      <button disabled={busy || !active} onClick={() => void cancel()}>Отменить без карточки</button>
     </div>
+    <p className="analysis-reason">«Остановить аудио» завершает только запись. Для истории с карточкой подтвердите решение и сохраните карточку ниже. Отмена сохраняет только статус отменённого звонка.</p>
     {message && <p role="alert">{message}</p>}
     {detail && <p aria-live="polite">Аудиопоток: {detail.speech_status}; версия: {detail.revision}</p>}
   </section>

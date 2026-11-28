@@ -8,7 +8,7 @@ import {
 import { demoTurns, priorityNames } from './demo'
 import type { ArchivedCall } from './demo'
 import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
-import type { CallDetail, Fact, Priority, TriageEdit } from './types/contracts'
+import type { CallDetail, CallSummary, Fact, Priority, TriageEdit } from './types/contracts'
 import { factNames, manualChecklist } from './manualChecklist'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -128,11 +128,15 @@ function FactList({ snapshot, onEvidence }: { snapshot: CallDetail; onEvidence: 
   )
 }
 
-function DecisionForm({ snapshot, reviewed, onConfirm, onFinish }: {
+function DecisionForm({ snapshot, reviewed, onConfirm, onFinish, connected = false, manualOverride = '', onManualOverrideChange, busy = false }: {
   snapshot: CallDetail
   reviewed: boolean
   onConfirm: (edit: TriageEdit) => void
   onFinish: () => void
+  connected?: boolean
+  manualOverride?: string
+  onManualOverrideChange?: (value: string) => void
+  busy?: boolean
 }) {
   const [priority, setPriority] = useState<Priority | ''>('')
   const [reason, setReason] = useState('')
@@ -165,18 +169,24 @@ function DecisionForm({ snapshot, reviewed, onConfirm, onFinish }: {
           <label>Причина решения
             <textarea value={reason} onChange={(event) => setReason(event.target.value)} required maxLength={500} rows={2} placeholder="Кратко укажите основание" />
           </label>
-          <button className="button button-secondary" disabled={!priority || !reason.trim()} type="submit"><Check size={17} /> Подтвердить решение</button>
-          <button className="button button-primary" disabled={!reviewed} type="button" onClick={onFinish}><ClipboardCheck size={17} /> Сохранить карточку вызова</button>
+          <button className="button button-secondary" disabled={busy || !priority || !reason.trim()} type="submit"><Check size={17} /> Подтвердить решение</button>
+          {connected && <>
+            <label>Причина ручного завершения
+              <textarea value={manualOverride} onChange={event => onManualOverrideChange?.(event.target.value)} maxLength={500} rows={2} placeholder="Укажите основание сохранения учебной карточки" />
+            </label>
+            <p className="analysis-reason">{snapshot.speech_status === 'open' || snapshot.speech_status === 'draining' ? 'Сначала остановите аудио и дождитесь завершения обработки.' : 'Проверьте факты и контакты, подтвердите решение, затем сохраните карточку.'}</p>
+          </>}
+          <button className="button button-primary" disabled={busy || !reviewed || (connected && (!manualOverride.trim() || !['complete', 'failed'].includes(snapshot.speech_status)))} type="button" onClick={onFinish}><ClipboardCheck size={17} /> Сохранить карточку вызова</button>
         </form>
       )}
     </section>
   )
 }
 
-function HistoryView({ records, activeId, connected = false }: { records: ArchivedCall[]; activeId: string | null; connected?: boolean }) {
+function CompletedHistory({ records, activeId, connected = false }: { records: ArchivedCall[]; activeId: string | null; connected?: boolean }) {
   const [selectedId, setSelectedId] = useState(activeId ?? records[0]?.card.call_id)
   const record = records.find((item) => item.card.call_id === selectedId) ?? records[0]
-  if (!record) return <p className="panel empty-message">В истории пока нет вызовов.</p>
+  if (!record) return <p className="panel empty-message">Пока нет сохранённых карточек завершённых вызовов.</p>
 
   return (
     <div className="history-grid">
@@ -210,8 +220,33 @@ function HistoryView({ records, activeId, connected = false }: { records: Archiv
   )
 }
 
-export function Workspace({ snapshot, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false, onRetryAnalysis, retryBusy = false, onEditFact }: {
-  snapshot: CallDetail
+function HistoryView({ records, cancelled, activeId, connected, loading, error, onRefresh }: {
+  records: ArchivedCall[]
+  cancelled: CallSummary[]
+  activeId: string | null
+  connected: boolean
+  loading: boolean
+  error: string
+  onRefresh?: () => void
+}) {
+  return <>
+    {connected && <section className="panel">
+      <PanelHeading icon={<History size={20} />} title="История вызовов" caption="Карточки завершённых звонков и отдельно отменённые вызовы" />
+      {onRefresh && <button className="button button-secondary" disabled={loading} type="button" onClick={onRefresh}>{loading ? 'Загрузка…' : 'Обновить историю'}</button>}
+      {error && <p role="alert" className="form-error">{error}</p>}
+    </section>}
+    <CompletedHistory records={records} activeId={activeId} connected={connected} />
+    {connected && <section className="panel">
+      <PanelHeading icon={<History size={20} />} title="Отменённые вызовы" caption="Без итоговой карточки; последние 20" />
+      {cancelled.length ? <ul className="history-list">{cancelled.map(call => <li key={call.id}>
+        <strong>Вызов № {call.id.slice(-4)}</strong> · {dateFormat.format(new Date(call.started_at))} · Отменён
+      </li>)}</ul> : <p className="empty-message">Нет отменённых вызовов.</p>}
+    </section>}
+  </>
+}
+
+export function Workspace({ snapshot, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false, onRetryAnalysis, retryBusy = false, onEditFact, controlledView, onViewChange, cancelled = [], historyLoading = false, historyError = '', onRefreshHistory, manualOverride, onManualOverrideChange }: {
+  snapshot: CallDetail | null
   history: ArchivedCall[]
   reviewed: boolean
   playing: boolean
@@ -225,11 +260,24 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
   onRetryAnalysis?: () => void
   retryBusy?: boolean
   onEditFact?: (code: string) => void
+  controlledView?: 'call' | 'history'
+  onViewChange?: (view: 'call' | 'history') => void
+  cancelled?: CallSummary[]
+  historyLoading?: boolean
+  historyError?: string
+  onRefreshHistory?: () => void
+  manualOverride?: string
+  onManualOverrideChange?: (value: string) => void
 }) {
-  const [view, setView] = useState<'call' | 'history'>('call')
+  const [internalView, setInternalView] = useState<'call' | 'history'>('call')
+  const view = controlledView ?? internalView
+  function setView(next: 'call' | 'history') {
+    if (onViewChange) onViewChange(next)
+    else setInternalView(next)
+  }
   const [evidence, setEvidence] = useState<string | null>(null)
-  const finished = snapshot.call.status !== 'active'
-  const hasNext = !finished && snapshot.questions.filter((item) => item.status === 'answered').length < demoTurns.length
+  const finished = snapshot?.call.status !== 'active'
+  const hasNext = !!snapshot && !finished && snapshot.questions.filter((item) => item.status === 'answered').length < demoTurns.length
 
   function showEvidence(id: string) {
     setEvidence(id)
@@ -246,8 +294,8 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
         <button type="button" aria-pressed={view === 'history'} onClick={() => setView('history')}><History size={17} /> История вызовов</button>
       </div>
       {view === 'history' ? (
-        <HistoryView records={history} activeId={finished ? snapshot.call.id : null} connected={connected} />
-      ) : (
+        <HistoryView records={history} cancelled={cancelled} activeId={finished ? snapshot?.call.id ?? null : null} connected={connected} loading={historyLoading} error={historyError} onRefresh={onRefreshHistory} />
+      ) : !snapshot ? <p className="panel empty-message">Начните новый учебный вызов.</p> : (
         <>
           <section className="panel call-banner" aria-label="Текущий вызов">
             <div className="call-banner-title">
@@ -256,7 +304,7 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
             </div>
             <div className="call-actions">
               {finished ? (
-                <button type="button" className="button button-secondary" onClick={() => setView('history')}><ClipboardCheck size={17} /> Открыть карточку</button>
+                <button type="button" className="button button-secondary" onClick={() => setView('history')}><ClipboardCheck size={17} /> {snapshot.call.status === 'completed' ? 'Открыть карточку' : 'Открыть историю'}</button>
               ) : !connected ? (
                 <>
                   <button type="button" className="button button-secondary" onClick={onNextTurn} disabled={!hasNext || playing}>Следующая реплика</button>
@@ -288,7 +336,7 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
                   <button className="text-button" type="button" onClick={onFailAnalysis}>Имитировать сбой ИИ</button>
                 )}
               </section>
-              <DecisionForm key={snapshot.analysis_input_revision} snapshot={snapshot} reviewed={reviewed} onConfirm={onConfirm} onFinish={() => {
+              <DecisionForm key={`${snapshot.call.id}:${snapshot.analysis_input_revision}`} snapshot={snapshot} reviewed={reviewed} onConfirm={onConfirm} connected={connected} manualOverride={manualOverride} onManualOverrideChange={onManualOverrideChange} busy={retryBusy} onFinish={() => {
                 onFinish()
                 if (!connected) setView('history')
               }} />

@@ -1,11 +1,37 @@
-from fastapi import FastAPI, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import text
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+
+from backend.app.core import database
 
 
-app = FastAPI(title="Диспетчер")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        await database.engine.dispose()
 
-@app.get(path="/")
-async def test():
 
+app = FastAPI(title="Hakaton Dispatch", version="0.1.0", lifespan=lifespan)
+
+
+@app.get("/")
+async def root():
     return {"Ok": "ok"}
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+@app.get("/health/db")
+async def database_health():
+    try:
+        await database.check_connection()
+    except (SQLAlchemyError, OSError, TimeoutError):
+        return JSONResponse(status_code=503, content={"status": "unavailable"})
+    return {"status": "ok"}

@@ -1,6 +1,6 @@
 # Frontend — контракты v1.0.0
 
-1. Обнови свою ветку из `main`.
+1. Обнови свою ветку из `main`. Установи Node.js 22.12+ (рекомендуется 24 LTS), затем из `frontend/` запусти `npm ci` и `npm run dev`. Каркас React + TypeScript уже готов. Не удаляй сгенерированные типы. `npm run build` проверяет типы и собирает frontend.
 2. Прочитай `rest-api.md`, `websocket.md`, `enums.md`, `docs/frontend.md`.
 3. Используй готовый файл `frontend/src/types/contracts.ts`. Импортируй типы, не создавай свои несовместимые DTO. После согласованных изменений файл обновляет генератор автоматически.
 4. `schemas/openapi.json` — маршруты/тела/коды REST (можно импортировать в Postman); `schemas/*Frame.json` и `AudioChunk.json` — форматы WS; `examples/` — моки. Для JSON-импортов настрой `resolveJsonModule` или загружай fixtures в тестах.

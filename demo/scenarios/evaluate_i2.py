@@ -7,6 +7,7 @@ from pathlib import Path
 from time import perf_counter
 from urllib.request import Request, urlopen
 
+from backend.app.ai.triage_models import E5Encoder, EXTRACTION_PROMPT
 from backend.app.schemas.models import Fact, Question, TriageInput, TriageOutput
 
 
@@ -22,18 +23,6 @@ FACT_TYPES = {
                        "properties": {"systolic": {"type": "integer"}, "diastolic": {"type": "integer"}},
                        "required": ["systolic", "diastolic"]},
 }
-PROMPT = (
-    "Извлеки явно сообщённые факты из реплик заявителя учебного вызова. Каждая запись содержит code, "
-    "value, номер реплики turn и короткую дословную цитату quote. Пропускай неизвестные и неупомянутые сведения. "
-    "symptoms: dizziness (головокружение), chest_pain (боль в груди), shortness_of_breath (одышка или трудно дышать), "
-    "loss_of_consciousness (потеря сознания). True при наличии симптома, false при явном отрицании этого же симптома. "
-    "numbers: age (возраст в годах) и onset_minutes (сколько минут назад началось). Записывай числа цифрами. "
-    "pressures: blood_pressure как пара systolic и diastolic, только если в цитате сообщены оба числа. "
-    "На реплику «Можете мне помочь?» ответ: {\"symptoms\":[],\"numbers\":[],\"pressures\":[]}. "
-    "Не назначай срочность."
-)
-
-
 def fact_group(codes):
     return {"type": "array", "items": {
         "type": "object", "required": ["code", "value", "turn", "quote"], "additionalProperties": False,
@@ -86,28 +75,8 @@ def read_fixtures():
 
 def evaluate_search(model_dir, scenarios, cases):
     import numpy as np
-    import onnxruntime as ort
-    from tokenizers import Tokenizer
 
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 4
-    session = ort.InferenceSession(str(model_dir / "model_qint8_avx512_vnni.onnx"), options,
-                                   providers=["CPUExecutionProvider"])
-    tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
-    tokenizer.enable_truncation(max_length=512)
-
-    def encode(text):
-        part = tokenizer.encode(text)
-        tensors = dict(input_ids=part.ids, attention_mask=part.attention_mask, token_type_ids=part.type_ids)
-        hidden, = session.run(["last_hidden_state"], {
-            item.name: np.array([tensors[item.name]], dtype=np.int64) for item in session.get_inputs()
-        })
-        mask = np.array(part.attention_mask)
-        pooled = (hidden[0] * mask[:, None]).sum(axis=0) / mask.sum()
-        vector = pooled / np.linalg.norm(pooled)
-        assert vector.shape == (384,) and np.isfinite(vector).all()
-        return vector
-
+    encode = E5Encoder(model_dir).encode
     passages = np.stack([encode("passage: " + scenario["retrieval_text"]) for scenario in scenarios])
     results = []
     for case in cases:
@@ -130,7 +99,7 @@ def evaluate_extraction(ollama_url, model, cases):
         request = Request(ollama_url.rstrip("/") + "/api/chat", data=json.dumps({
             "model": model, "think": False, "stream": False, "keep_alive": "2m", "format": SCHEMA,
             "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 512},
-            "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": "\n".join(
+            "messages": [{"role": "system", "content": EXTRACTION_PROMPT}, {"role": "user", "content": "\n".join(
                 f"{index}. {turn['text']}" for index, turn in enumerate(caller, start=1)
             )}],
         }, ensure_ascii=False).encode(), headers={"Content-Type": "application/json"})

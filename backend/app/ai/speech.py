@@ -9,15 +9,13 @@ from hashlib import sha256
 from threading import Lock
 from uuid import UUID, uuid5
 
+from backend.app.ai.acoustics import BYTES_PER_MS, VOICE_RMS, DispatcherAcoustics
 from backend.app.ai.ports import AIUnavailable
 from backend.app.schemas.models import AudioChunk, Speaker, SpeechBatch, TranscriptSegment
 
-_SAMPLES_PER_MS = 16
-_BYTES_PER_MS = 2 * _SAMPLES_PER_MS
 _FRAME_MS = 20
-_VOICE_RMS = 180  # int16 amplitude (about -45 dBFS)
 _END_SILENCE_MS = 700
-_LEADING_AUDIO_BYTES = 160 * _BYTES_PER_MS
+_LEADING_AUDIO_BYTES = 160 * BYTES_PER_MS
 _TRAILING_AUDIO_MS = 160
 _MAX_WINDOW_MS = 15_000
 
@@ -26,7 +24,7 @@ def _is_voiced(pcm: bytes) -> bool:
     samples = array("h", pcm)
     if sys.byteorder == "big":
         samples.byteswap()
-    return sum(sample * sample for sample in samples) >= len(samples) * _VOICE_RMS**2
+    return sum(sample * sample for sample in samples) >= len(samples) * VOICE_RMS**2
 
 
 @dataclass(frozen=True)
@@ -36,7 +34,7 @@ class _Window:
 
     @property
     def end_ms(self) -> int:
-        return self.start_ms + len(self.pcm) // _BYTES_PER_MS
+        return self.start_ms + len(self.pcm) // BYTES_PER_MS
 
 
 @dataclass
@@ -47,6 +45,7 @@ class _Channel:
     pcm: bytearray = field(default_factory=bytearray)
     preceding_silence: bytes = b""
     accepted: list[tuple[int, bytes]] = field(default_factory=list)
+    acoustics: DispatcherAcoustics | None = None
 
     def append(self, pcm: bytes, start_ms: int) -> list[_Window]:
         windows = []
@@ -57,16 +56,16 @@ class _Channel:
 
         offset = 0
         while offset < len(pcm):
-            frame_start = start_ms + offset // _BYTES_PER_MS
+            frame_start = start_ms + offset // BYTES_PER_MS
             frame_ms = _FRAME_MS
             if self.pcm:
                 frame_ms = min(frame_ms, self.start_ms + _MAX_WINDOW_MS - frame_start)
-            frame = pcm[offset : offset + frame_ms * _BYTES_PER_MS]
+            frame = pcm[offset : offset + frame_ms * BYTES_PER_MS]
             offset += len(frame)
-            frame_end = frame_start + len(frame) // _BYTES_PER_MS
+            frame_end = frame_start + len(frame) // BYTES_PER_MS
             if _is_voiced(frame):
                 if not self.pcm:
-                    self.start_ms = frame_start - len(self.preceding_silence) // _BYTES_PER_MS
+                    self.start_ms = frame_start - len(self.preceding_silence) // BYTES_PER_MS
                     self.pcm.extend(self.preceding_silence)
                     self.preceding_silence = b""
                 self.last_voice_ms = frame_end
@@ -80,11 +79,11 @@ class _Channel:
             if silence_ms >= _END_SILENCE_MS or window_ms >= _MAX_WINDOW_MS:
                 windows.append(self.finish())
 
-        self.end_ms = start_ms + len(pcm) // _BYTES_PER_MS
+        self.end_ms = start_ms + len(pcm) // BYTES_PER_MS
         return windows
 
     def finish(self) -> _Window:
-        retained_bytes = (self.last_voice_ms - self.start_ms + _TRAILING_AUDIO_MS) * _BYTES_PER_MS
+        retained_bytes = (self.last_voice_ms - self.start_ms + _TRAILING_AUDIO_MS) * BYTES_PER_MS
         window = _Window(self.start_ms, bytes(self.pcm[:retained_bytes]))
         self.pcm.clear()
         return window
@@ -123,7 +122,7 @@ class FasterWhisperSpeech:
             if call_id in self._calls:
                 raise ValueError("Speech call is already open")
             await self.warmup()
-            self._calls[call_id] = {"caller": _Channel(), "dispatcher": _Channel()}
+            self._calls[call_id] = {"caller": _Channel(), "dispatcher": _Channel(acoustics=DispatcherAcoustics())}
 
     async def push(self, chunk: AudioChunk) -> list[SpeechBatch]:
         async with self._operations:
@@ -145,6 +144,14 @@ class FasterWhisperSpeech:
             candidate = replace(active, pcm=active.pcm.copy())
             windows = candidate.append(pcm, chunk.start_ms)
             batches = await self._batches(chunk.call_id, [(chunk.speaker, window) for window in windows])
+            if candidate.acoustics is not None:
+                segments = batches[0].final_segments if batches else []
+                candidate.acoustics, update = await candidate.acoustics.advance(pcm, chunk.start_ms, segments)
+                if update is not None:
+                    if batches:
+                        batches[0].dispatcher_acoustics = update
+                    else:
+                        batches = [SpeechBatch(call_id=chunk.call_id, dispatcher_acoustics=update)]
             candidate.accepted.append(signature)
             channels[chunk.speaker] = candidate
             return batches

@@ -1,12 +1,11 @@
 """Experimental dispatcher workload scoring for the existing StressPort."""
 
+from backend.app.ai.acoustics import MIN_VOICED_SECONDS, WINDOW_MS
 from backend.app.schemas.models import StressFactor, StressInput, StressResult, Zone
 
 
 METHOD_VERSION = "demo-workload-v1"
 MIN_SHIFT_SECONDS = 15 * 60
-MIN_WINDOW_MS = 30_000
-MIN_VOICED_SECONDS = 5
 MIN_BASELINE_SECONDS = 60
 
 
@@ -19,10 +18,10 @@ def _voice_factors(data: StressInput) -> list[StressFactor]:
     acoustic = data.acoustics
     baseline = data.baseline
     if (
-        data.workload.active_call_seconds * 1000 < MIN_WINDOW_MS
+        data.workload.active_call_seconds * 1000 < WINDOW_MS
         or acoustic is None
         or acoustic.quality != "good"
-        or acoustic.window_end_ms - acoustic.window_start_ms < MIN_WINDOW_MS
+        or acoustic.window_end_ms - acoustic.window_start_ms < WINDOW_MS
         or acoustic.voiced_seconds < MIN_VOICED_SECONDS
         or baseline is None
         or baseline.sample_seconds < MIN_BASELINE_SECONDS

@@ -3,6 +3,7 @@ import base64
 import sys
 import unittest
 from importlib.util import find_spec
+from math import pi, sin
 from threading import get_ident
 from types import ModuleType, SimpleNamespace
 from uuid import uuid4
@@ -88,6 +89,37 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.speech.push(voice), [])
         self.assertEqual(await self.speech.push(end), [])
         self.assertEqual(await self.speech.flush(self.call_id), [])
+
+    async def test_acoustics_use_only_dispatcher_audio_and_expire_with_the_window(self):
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+        tone = b"".join(
+            int(4000 * sin(2 * pi * index / 80)).to_bytes(2, "little", signed=True)
+            for index in range(80)
+        ) * 200
+        encoded_tone = base64.b64encode(tone).decode("ascii")
+        updates = []
+        for seq in range(40):
+            caller = chunk(self.call_id, "caller", seq, seq * 1000, 1000)
+            caller.pcm_s16le_b64 = encoded_tone
+            batches = await self.speech.push(caller)
+            self.assertTrue(all(batch.dispatcher_acoustics is None for batch in batches))
+
+            dispatcher = chunk(self.call_id, "dispatcher", seq, seq * 1000, 1000)
+            if seq < 10:
+                dispatcher.pcm_s16le_b64 = encoded_tone
+            batches = await self.speech.push(dispatcher)
+            updates.extend(batch.dispatcher_acoustics for batch in batches if batch.dispatcher_acoustics is not None)
+
+        first, second = updates
+        self.assertEqual(first.speaker, "dispatcher")
+        self.assertEqual((first.features.window_start_ms, first.features.window_end_ms), (0, 30_000))
+        self.assertEqual((first.features.quality, first.features.voiced_seconds), ("good", 10))
+        self.assertAlmostEqual(first.features.pitch_median_hz, 200, delta=5)
+        self.assertEqual(first.features.pause_ratio, 0.667)
+        self.assertEqual((second.features.window_start_ms, second.features.window_end_ms), (10_000, 40_000))
+        self.assertEqual(second.features.quality, "unavailable")
+        self.assertIsNone(second.features.pitch_median_hz)
 
     async def test_endpoint_preserves_quiet_audio_contiguous_with_the_speech_onset(self):
         await self.speech.open(self.call_id)

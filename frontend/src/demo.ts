@@ -77,9 +77,9 @@ export function demoSnapshot(current: CallDetail, turnIndex: number): CallDetail
     questions: current.questions.map((item) => item.id === turn.question ? { ...item, status: 'answered' } : item),
     suggestion: {
       ...current.suggestion,
-      priority: 'yellow',
-      status: 'ready',
-      reasons: ['В этом учебном сценарии показана жёлтая категория. Диспетчер проверяет сведения и выбирает итоговую срочность.'],
+      priority: null,
+      status: 'insufficient_data',
+      reasons: ['Учебная симуляция фактов. Срочность выбирается вручную.'],
       evidence_segment_ids: [callerId],
     },
   }

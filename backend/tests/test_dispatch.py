@@ -280,6 +280,26 @@ def test_stale_decision_and_fact_validation(dispatch_context):
     error(client.patch(path + "/contact", headers=owner, json={"expected_revision": 1, "contact": {}}), 409, "REVISION_CONFLICT")
 
 
+def test_manual_fact_edit_schedules_current_revision_only(dispatch_context, monkeypatch):
+    from backend.app import main
+    from uuid import UUID
+    client, (owner, _, _), users, _ = dispatch_context
+    client.post("/api/v1/shifts/start", headers=owner)
+    detail = client.post("/api/v1/calls", headers=owner, json={"source": "manual"}).json()
+    path = f"/api/v1/calls/{detail['call']['id']}"
+    scheduled = []
+    class Coordinator:
+        def schedule(self, dispatcher_id, call_id): scheduled.append((dispatcher_id, call_id))
+    monkeypatch.setattr(main.app.state, "analysis_coordinator", Coordinator(), raising=False)
+    body = {"expected_revision": detail["revision"], "status": "known", "value": 30, "reason": "Учебный ввод"}
+    edited = client.patch(path + "/facts/age", headers=owner, json=body)
+    assert edited.status_code == 200
+    assert edited.json()["analysis_input_revision"] == 1
+    assert scheduled == [(users[0].id, UUID(detail["call"]["id"]))]
+    error(client.patch(path + "/facts/age", headers=owner, json=body), 409, "REVISION_CONFLICT")
+    assert len(scheduled) == 1
+
+
 def test_open_audio_cannot_finish_even_with_override(dispatch_context):
     client, (owner, _, _), _, _ = dispatch_context
     client.post("/api/v1/shifts/start", headers=owner)

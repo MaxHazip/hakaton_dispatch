@@ -9,16 +9,8 @@ import { demoTurns, priorityNames } from './demo'
 import type { ArchivedCall } from './demo'
 import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
 import type { CallDetail, Fact, Priority, TriageEdit } from './types/contracts'
+import { factNames, manualChecklist } from './manualChecklist'
 
-const factNames: Record<string, string> = {
-  age: 'Возраст',
-  blood_pressure: 'Давление',
-  chest_pain: 'Боль в груди',
-  shortness_of_breath: 'Одышка',
-  dizziness: 'Головокружение',
-  onset_minutes: 'Время начала (минут назад)',
-  loss_of_consciousness: 'Потеря сознания',
-}
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const callLabels = { active: 'Активный вызов', completed: 'Вызов завершён', cancelled: 'Вызов отменён' }
 const analysisLabels = {
@@ -75,7 +67,16 @@ function Transcript({ snapshot, evidence }: { snapshot: CallDetail; evidence: st
   )
 }
 
-function CallScript({ snapshot, archived = false }: { snapshot: CallDetail; archived?: boolean }) {
+function CallScript({ snapshot, archived = false, connected = false }: { snapshot: CallDetail; archived?: boolean; connected?: boolean }) {
+  if (connected) return (
+    <section className="panel script-panel">
+      <PanelHeading icon={<MessageCircleQuestion size={21} />} title="Учебный список полей" caption="Ручной ввод; порядок не определяет срочность" />
+      <ul className="fact-list">
+        {manualChecklist(snapshot.facts).map(item => <li key={item.code}><span>{item.label}</span><strong>{item.status}</strong></li>)}
+      </ul>
+      <p className="analysis-reason">Утверждённый сценарий опроса пока не подключён. Это поля карточки, а не медицинская рекомендация.</p>
+    </section>
+  )
   const next = snapshot.questions.find((item) => item.status !== 'answered')
   return (
     <section className="panel script-panel">
@@ -170,7 +171,7 @@ function DecisionForm({ snapshot, reviewed, onConfirm, onFinish }: {
   )
 }
 
-function HistoryView({ records, activeId }: { records: ArchivedCall[]; activeId: string | null }) {
+function HistoryView({ records, activeId, connected = false }: { records: ArchivedCall[]; activeId: string | null; connected?: boolean }) {
   const [selectedId, setSelectedId] = useState(activeId ?? records[0]?.card.call_id)
   const record = records.find((item) => item.card.call_id === selectedId) ?? records[0]
   if (!record) return <p className="panel empty-message">В истории пока нет вызовов.</p>
@@ -201,7 +202,7 @@ function HistoryView({ records, activeId }: { records: ArchivedCall[]; activeId:
           </dl>
         </section>
         <Transcript snapshot={record.snapshot} evidence={null} />
-        <CallScript snapshot={record.snapshot} archived />
+        <CallScript snapshot={record.snapshot} archived connected={connected} />
       </div>
     </div>
   )
@@ -224,7 +225,6 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
   const [evidence, setEvidence] = useState<string | null>(null)
   const finished = snapshot.call.status !== 'active'
   const hasNext = !finished && snapshot.questions.filter((item) => item.status === 'answered').length < demoTurns.length
-  const priority = snapshot.analyzed_input_revision === snapshot.analysis_input_revision ? snapshot.suggestion.priority : null
 
   function showEvidence(id: string) {
     setEvidence(id)
@@ -241,7 +241,7 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
         <button type="button" aria-pressed={view === 'history'} onClick={() => setView('history')}><History size={17} /> История вызовов</button>
       </div>
       {view === 'history' ? (
-        <HistoryView records={history} activeId={finished ? snapshot.call.id : null} />
+        <HistoryView records={history} activeId={finished ? snapshot.call.id : null} connected={connected} />
       ) : (
         <>
           <section className="panel call-banner" aria-label="Текущий вызов">
@@ -269,10 +269,11 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
               <FactList snapshot={snapshot} onEvidence={showEvidence} />
             </div>
             <div className="call-column">
-              <CallScript snapshot={snapshot} />
+              <CallScript snapshot={snapshot} connected={connected} />
               <section className="panel urgency-panel">
                 <PanelHeading icon={<Sparkles size={20} />} title="Предварительная срочность" />
-                <div role="status"><ZoneBadge zone={priority ?? 'unknown'} label={priority ? undefined : analysisLabels[snapshot.suggestion.status]} /></div>
+                <div role="status"><ZoneBadge zone="unknown" label="Только ручное решение" /></div>
+                <p className="analysis-reason">Анализ: {analysisLabels[snapshot.suggestion.status]}</p>
                 {snapshot.suggestion.reasons.map((reason) => <p className="analysis-reason" key={reason}>{reason}</p>)}
                 {!connected && !finished && snapshot.suggestion.status !== 'unavailable' && (
                   <button className="text-button" type="button" onClick={onFailAnalysis}>Имитировать сбой ИИ</button>

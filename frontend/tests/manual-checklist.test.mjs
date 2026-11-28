@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { manualChecklist } from '../src/manualChecklist.ts'
+import { demoJobs, queuePriority } from '../src/demoQueue.ts'
+
+test('empty snapshot shows all seven fields without default values', () => {
+  const rows = manualChecklist([])
+  assert.equal(rows.length, 7)
+  assert(rows.every(row => row.status === 'Не заполнено' && row.fact === undefined))
+})
+
+test('checklist distinguishes false, unknown, conflict and manual data', () => {
+  const rows = manualChecklist([
+    { code: 'age', source: 'dispatcher', status: 'known', value: 30 },
+    { code: 'dizziness', source: 'ai', status: 'known', value: false },
+    { code: 'blood_pressure', source: 'ai', status: 'conflict', value: null },
+    { code: 'chest_pain', source: 'dispatcher', status: 'unknown', value: null },
+  ])
+  const status = code => rows.find(row => row.code === code).status
+  assert.equal(status('age'), 'Введено вручную')
+  assert.equal(status('dizziness'), 'Извлечено, проверьте')
+  assert.equal(status('blood_pressure'), 'Противоречие')
+  assert.equal(status('chest_pain'), 'Не заполнено')
+})
+
+test('separate synthetic report queue computes all three non-medical priorities', () => {
+  assert.deepEqual(demoJobs.map(job => queuePriority(job.minutes)), ['high', 'normal', 'low'])
+  assert.throws(() => queuePriority(-1))
+})

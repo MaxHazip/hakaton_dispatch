@@ -36,7 +36,7 @@ docker compose up -d postgres
 docker compose ps
 ```
 
-Если Docker недоступен, запустите локальный PostgreSQL 16+. Через `psql` под администратором создайте роль `dispatch` и БД `ems_dispatch` с владельцем `dispatch` (пароль должен совпадать с `.env`). Например, в `psql`:
+Если Docker недоступен, запустите локальный PostgreSQL 16+ с установленным расширением pgvector. Через `psql` под администратором создайте роль `dispatch` и БД `ems_dispatch` с владельцем `dispatch` (пароль должен совпадать с `.env`). Например, в `psql`:
 
 ```sql
 CREATE ROLE dispatch LOGIN;
@@ -53,7 +53,7 @@ poetry run alembic upgrade head
 poetry run uvicorn backend.app.main:app --reload
 ```
 
-Проверьте [Swagger](http://127.0.0.1:8000/docs), [FastAPI](http://127.0.0.1:8000/health) и [PostgreSQL](http://127.0.0.1:8000/health/db). `/health` возвращает `status: ok` независимо от БД, `/health/db` выполняет `SELECT 1` и возвращает HTTP 503, если подключение недоступно. Пока миграций предметной области нет: backend-разработчик добавляет ORM-модели на `backend.app.models.base.Base` и импортирует их в `migrations/env.py` перед автогенерацией.
+Проверьте [Swagger](http://127.0.0.1:8000/docs), [FastAPI](http://127.0.0.1:8000/health) и [PostgreSQL](http://127.0.0.1:8000/health/db). `/health` возвращает `status: ok` независимо от БД, `/health/db` выполняет `SELECT 1` и возвращает HTTP 503, если подключение недоступно. Начальная миграция создаёт 16 таблиц и включает расширение pgvector. См. [описание ORM](backend/app/models/README.md).
 
 Дополнительная проверка реальной БД (после настройки `.env`):
 

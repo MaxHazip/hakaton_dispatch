@@ -30,6 +30,28 @@ def test_query_filters_model_dimension_and_version_before_cosine():
     assert "demo-v1" in compiled.params.values()
 
 
+def test_scenario_index_uses_only_versioned_retrieval_text():
+    from backend.app.ai.triage import ScenarioCorpus
+    from backend.app.services.scenario_index import build_index, build_query, SOURCE, MODEL, index_version
+    corpus = ScenarioCorpus.model_validate_json((ROOT / "demo/scenarios/rag-corpus.v1.json").read_bytes())
+    texts = []
+    def encode(text):
+        texts.append(text)
+        return [1.0] + [0.0] * 383
+    data = build_index(corpus, encode)
+    assert texts == ["passage: " + item.retrieval_text for item in corpus.scenarios]
+    assert data.source_url == SOURCE and data.model_name == MODEL and data.dimensions == 384
+    assert [(item.section, item.content) for item in data.chunks] == [(s.id, s.retrieval_text) for s in corpus.scenarios]
+    query = build_query(corpus, [1.0] + [0.0] * 383)
+    assert query.version == data.version and query.source_url == SOURCE
+    compiled = search_statement(query).compile(dialect=dialect())
+    assert "knowledge_documents.source_url =" in str(compiled)
+    assert SOURCE in compiled.params.values()
+    modified = corpus.model_copy(deep=True)
+    modified.scenarios[0].retrieval_text += " Учебная правка."
+    assert index_version(modified) != index_version(corpus)
+
+
 @pytest.mark.parametrize("embedding", [[0, 0, 0], [1, 0], [True, 1, 1], [float("inf"), 1, 1], [1e100, 1, 1]])
 def test_invalid_vectors_rejected(embedding):
     with pytest.raises(ValidationError):

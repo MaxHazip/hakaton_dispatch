@@ -11,13 +11,14 @@ from backend.app.schemas.knowledge import ReferenceImport, ReferenceQuery
 def search_statement(query: ReferenceQuery):
     # PostgreSQL must filter model and dimensions before evaluating cosine distance.
     # A materialized CTE prevents optimizer pushdown across mixed-dimension vectors.
+    source = KnowledgeDocument.source_url == query.source_url if query.source_url else KnowledgeDocument.source_url.like("demo://%")
     filtered = (select(KnowledgeDocument.id.label("document_id"), KnowledgeChunk.id.label("chunk_id"),
         KnowledgeDocument.source_url, KnowledgeDocument.version, KnowledgeDocument.title,
         KnowledgeChunk.position, KnowledgeChunk.section, KnowledgeChunk.content, KnowledgeEmbedding.embedding)
         .select_from(KnowledgeEmbedding)
         .join(KnowledgeChunk, KnowledgeChunk.id == KnowledgeEmbedding.chunk_id)
         .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.document_id)
-        .where(KnowledgeDocument.source_url.like("demo://%"), KnowledgeDocument.version == query.version,
+        .where(source, KnowledgeDocument.version == query.version,
                KnowledgeEmbedding.model_name == query.model_name, KnowledgeEmbedding.dimensions == query.dimensions)
         .cte("matching_reference_vectors").prefix_with("MATERIALIZED", dialect="postgresql"))
     distance = filtered.c.embedding.cosine_distance(query.embedding).label("distance")

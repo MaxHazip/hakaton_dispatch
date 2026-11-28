@@ -88,7 +88,8 @@ class AnalysisStore:
                 session.add(TriageAssessment(call_id=call.id, revision=call.analysis_revision,
                     based_on_input_revision=data.input_revision, based_on_transcript_revision=data.transcript_revision,
                     status="unavailable" if facts is None else "insufficient_data", priority=None,
-                    protocol_version=PROTOCOL, reasons=["Проверьте расшифровку и заполните карточку вручную"],
+                    protocol_version=PROTOCOL, reasons=["Анализ недоступен; проверьте расшифровку вручную" if facts is None else
+                        "Факты требуют проверки. Учебный протокол не утверждён; срочность выбирает диспетчер"],
                     evidence_segment_ids=[], questions=[]))
                 dispatch.audit(user, "analysis.updated", call.id, call_id=call.id,
                                revision_before=before, revision_after=call.revision)

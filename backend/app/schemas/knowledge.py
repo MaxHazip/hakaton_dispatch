@@ -64,6 +64,7 @@ class ReferenceQuery(InternalDTO):
     model_name: ModelName
     dimensions: Annotated[int, Field(ge=1, le=16000)]
     version: Version
+    source_url: Annotated[str, Field(pattern=r"^demo://[a-zA-Z0-9][a-zA-Z0-9_./-]{0,199}$")] | None = None
     embedding: Vector
     limit: Annotated[int, Field(ge=1, le=20)] = 5
 

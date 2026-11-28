@@ -85,7 +85,7 @@ class SpeechStore:
                     session.add(TriageAssessment(call_id=call.id, revision=call.analysis_revision,
                         based_on_input_revision=call.analysis_input_revision,
                         based_on_transcript_revision=call.transcript_revision, status="insufficient_data",
-                        priority=None, protocol_version="demo-data-entry-v1", reasons=["Проверьте расшифровку и заполните карточку вручную"],
+                        priority=None, protocol_version="demo-data-entry-v1", reasons=["Полный AI-анализ не подключён; доступно ограниченное учебное извлечение возраста и ручной ввод"],
                         evidence_segment_ids=[], questions=[]))
                 if added or call.speech_status != status:
                     call.speech_status = status

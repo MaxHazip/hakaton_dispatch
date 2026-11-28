@@ -9,6 +9,7 @@ import { demoTurns, priorityNames } from './demo'
 import type { ArchivedCall } from './demo'
 import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
 import { ReferenceSources } from './ReferenceSources'
+import { questionSource } from './questionSources'
 import type { CallDetail, CallSummary, Fact, FactEdit, Priority, TriageEdit } from './types/contracts'
 import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields, unresolvedQuestions } from './manualChecklist'
 
@@ -123,6 +124,7 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
   const [showAdditional, setShowAdditional] = useState(false)
   const editable = canEditCallFacts(snapshot.call.status, archived, !!onSaveFact)
   const hasCurrentScript = snapshot.scenario_id != null && snapshot.scenario_version != null && snapshot.script_steps.length > 0 && snapshot.questions.length > 0 && snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision
+  const source = hasCurrentScript ? questionSource(snapshot.scenario_id, snapshot.scenario_version) : null
   const questions = connected && !archived ? unresolvedQuestions(snapshot.questions, snapshot.facts) : snapshot.questions
   const next = questions.find(item => item.status !== 'answered')
   return <>
@@ -140,6 +142,9 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
     </section>}
     <section className="panel script-panel">
       <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Подсказки диспетчеру'} caption={connected ? 'Незаполненные поля учебного шаблона; порядок не определяет срочность' : 'Порядок уточнений'} />
+      {connected && !archived && <div className="reply-note"><strong>Фраза для продолжения разговора</strong><p>«Я вас слышу. Записываю сообщённые сведения и уточню недостающие данные.»</p></div>}
+      {connected && hasCurrentScript && <p className="analysis-reason" role="status">Актуальный учебный шаблон: {source?.title ?? snapshot.scenario_id}. {source ? `Каталог ${source.protocolVersion}${source.sourceFile ? ` · исходный черновик ${source.sourceFile}` : ' · авторский учебный шаблон'}.` : 'Данные об источнике этой версии отсутствуют.'}</p>}
+      {connected && source?.sourceSha256 && <details className="analysis-reason"><summary>Происхождение вопросов</summary><p>Контрольная сумма исходного черновика: <code>{source.sourceSha256}</code></p><p>Вопросы адаптированы для учебного сбора данных; привязка к странице клинического PDF не установлена.</p></details>}
       {connected && !hasCurrentScript ? <div className="reply-note" role="status">
         <strong>{snapshot.suggestion.status === 'unavailable' ? 'Анализ недоступен' : snapshot.suggestion.status === 'pending' || snapshot.analyzed_input_revision !== snapshot.analysis_input_revision || snapshot.analyzed_transcript_revision !== snapshot.transcript_revision ? 'Ожидание актуального анализа' : 'Подходящий учебный шаблон не найден'}</strong>
         {snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision && snapshot.suggestion.status !== 'pending' && snapshot.suggestion.reasons.map((reason, index) => <p key={index}>{reason}</p>)}

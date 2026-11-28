@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     ASR_MODEL_PATH: Path | None = None
     ASR_WINDOW_MS: int = Field(default=3000, ge=1000, le=10000)
     ASR_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=120)
+    DASHBOARD_AGGREGATION_ENABLED: bool = False
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, gt=0, le=60)
 
     @field_validator("SECRET_KEY")

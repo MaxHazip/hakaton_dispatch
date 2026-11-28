@@ -17,6 +17,7 @@ from backend.app.services.analysis import AnalysisCoordinator
 from backend.app.core.errors import register_error_handlers
 from backend.app.websocket.calls import router as call_stream_router
 from backend.app.websocket.dashboard import router as dashboard_stream_router
+from backend.app.websocket.signaling import router as signaling_router
 from backend.app.core.config import settings
 from backend.app.ai.local_speech import LocalWhisperRecognizer, WindowSpeechPort
 
@@ -66,6 +67,7 @@ app.include_router(stress_router)
 app.include_router(dashboard_router)
 app.include_router(call_stream_router)
 app.include_router(dashboard_stream_router)
+app.include_router(signaling_router)
 
 
 @app.get("/")

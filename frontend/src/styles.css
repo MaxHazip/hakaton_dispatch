@@ -406,6 +406,7 @@ textarea::placeholder { color: #5d7384; }
 .reply-note p, .analysis-reason, .empty-message { margin-top: 4px; color: var(--muted); font-size: .81rem; line-height: 1.46; }
 .fact-list li { display: grid; grid-template-columns: minmax(82px, 1fr) minmax(63px, 1fr) auto; align-items: center; gap: 7px; padding: 8px 0; border-top: 1px solid #e0ecf3; font-size: .81rem; }
 .fact-list li > * { overflow-wrap: anywhere; }
+.ambiguous-quote { display: block; margin-top: 4px; font-weight: 400; }
 .evidence-link { display: inline-flex; align-items: center; gap: 3px; border: 0; border-radius: 6px; padding: 5px; color: var(--azure-dark); background: var(--ice); font-size: .72rem; }
 .analysis-reason { margin-top: 9px; }
 .text-button { padding: 3px 0; margin-top: 6px; border: 0; color: var(--azure-dark); background: none; font-size: .73rem; text-decoration: underline; }

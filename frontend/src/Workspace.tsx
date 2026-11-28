@@ -72,7 +72,7 @@ function CallScript({ snapshot, archived = false, connected = false, onEditFact 
     <section className="panel script-panel">
       <PanelHeading icon={<MessageCircleQuestion size={21} />} title="Учебный список полей" caption="Ручной ввод; порядок не определяет срочность" />
       <ul className="fact-list">
-        {manualChecklist(snapshot.facts).map(item => <li key={item.code}><span>{item.label}</span><strong>{item.status}</strong>{!archived && snapshot.call.status === 'active' && onEditFact && <button className="evidence-link" type="button" aria-label={`Исправить: ${item.label}`} onClick={() => onEditFact(item.code)}>Изменить</button>}</li>)}
+        {manualChecklist(snapshot.facts, snapshot.transcript).map(item => <li key={item.code}><span>{item.label}</span><strong>{item.status}{item.ambiguous.map((entry, index) => <small className="ambiguous-quote" key={`${entry.id}-${index}`}>В записи: «{entry.text}»</small>)}</strong>{!archived && snapshot.call.status === 'active' && onEditFact && <button className="evidence-link" type="button" aria-label={`Исправить: ${item.label}`} onClick={() => onEditFact(item.code)}>Изменить</button>}</li>)}
       </ul>
       <p className="analysis-reason">Утверждённый сценарий опроса пока не подключён. Это поля карточки, а не медицинская рекомендация.</p>
     </section>

@@ -13,6 +13,7 @@ def test_age_not_inferred_from_unrelated_duration_or_uncertainty():
 
 def test_ambiguous_decimal_remains_unfilled():
     assert "blood_pressure" not in ground_facts("Учебное давление 156.23.")
+    assert "blood_pressure" not in ground_facts("Возраст 52, давление 156,30.")
 
 
 def test_labelled_age_without_unit():

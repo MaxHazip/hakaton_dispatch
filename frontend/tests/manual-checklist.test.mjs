@@ -34,3 +34,20 @@ test('manual editor preserves explicit false and leaves unknown values empty', (
   assert.equal(factEditorValue({ status: 'unknown', value: null }), '')
   assert.equal(factEditorValue({ status: 'conflict', value: null }), '')
 })
+
+test('ambiguous pressure notation is shown verbatim without filling a fact', () => {
+  const transcript = [
+    { id: 'caller-1', speaker: 'caller', text: 'Возраст 52, давление 156,30. Учебная реплика.' },
+    { id: 'caller-2', speaker: 'caller', text: 'Давление: 156.23.' },
+    { id: 'dispatcher-1', speaker: 'dispatcher', text: 'Давление 1,2?' },
+  ]
+  const pressure = facts => manualChecklist(facts, transcript).find(row => row.code === 'blood_pressure')
+  assert.equal(pressure([]).status, 'Уточните запись')
+  assert.equal(pressure([]).fact, undefined)
+  assert.deepEqual(pressure([]).ambiguous, [{ id: 'caller-1', text: 'давление 156,30' }, { id: 'caller-2', text: 'Давление: 156.23' }])
+  assert.deepEqual(pressure([{ code: 'blood_pressure', source: 'dispatcher', status: 'known' }]).ambiguous, [])
+  assert.deepEqual(pressure([{ code: 'blood_pressure', source: 'dispatcher', status: 'unknown' }]).ambiguous, [])
+  assert.deepEqual(pressure([{ code: 'blood_pressure', source: 'ai', status: 'known' }]).ambiguous, [])
+  assert.deepEqual(pressure([{ code: 'blood_pressure', source: 'ai', status: 'conflict' }]).ambiguous, [])
+  assert.equal(manualChecklist([], [{ id: 'x', speaker: 'caller', text: 'Давление 156 на 30. Возраст 52.' }]).find(row => row.code === 'blood_pressure').status, 'Не заполнено')
+})

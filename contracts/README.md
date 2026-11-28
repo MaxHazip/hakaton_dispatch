@@ -20,9 +20,10 @@
 
 ## Установка
 
-Все файлы уже в репозитории. Из корня проекта (Python 3.14+):
+Все файлы уже в репозитории. Из корня проекта (Python 3.12.x):
 
 ```bash
+poetry env use python3.12
 poetry install
 poetry run python -m pytest contracts/tests -q
 ```

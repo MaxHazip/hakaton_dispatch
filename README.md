@@ -10,13 +10,69 @@
 
 Обязательные DTO и правила: [контракты](contracts/README.md), [план команды](contracts/docs/TEAM.md).
 
-Backend и AI запускают команды из корня проекта (Python 3.14+):
+## Локальный запуск (этап 0.1)
+
+Общее окружение: **Python 3.12.x**, Poetry 2.x, PostgreSQL 16, Node.js 22.12+ (рекомендуется 24 LTS), npm. Python 3.12 выбран для совместимости с будущими ASR/ML-библиотеками ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), [PyTorch](https://pytorch.org/get-started/locally/), [Sentence Transformers](https://www.sbert.net/docs/installation.html)). AI-зависимости добавляются после выбора моделей и устройства, не входят в обязательную установку backend.
+
+### 1. Backend и AI — из корня проекта
 
 ```bash
+poetry env use python3.12
 poetry install
-poetry run python -m pytest contracts/tests -q
+poetry check --lock
+poetry run python -m pytest contracts/tests backend/tests -q
 ```
 
-После мержа контрактов в `main` каждый участник обновляет свою ветку через merge `main`. Не создавайте отдельные несовместимые DTO. Frontend использует `frontend/src/types/contracts.ts`.
+На Windows укажите путь к Python 3.12 в `poetry env use`. Убедитесь, что `poetry run python --version` показывает 3.12.x.
+
+### 2. PostgreSQL
+
+Скопируйте `.env.example` в `.env` (на Linux: `cp .env.example .env`). Пример содержит только учебные локальные параметры. При совместном/внешнем запуске замените пароль и `SECRET_KEY`, согласуйте `DATABASE_URL` с параметрами PostgreSQL; `.env` не коммитится.
+
+Если Docker доступен, из корня:
+
+```bash
+docker compose up -d postgres
+docker compose ps
+```
+
+Если Docker недоступен, запустите локальный PostgreSQL 16+. Через `psql` под администратором создайте роль `dispatch` и БД `ems_dispatch` с владельцем `dispatch` (пароль должен совпадать с `.env`). Например, в `psql`:
+
+```sql
+CREATE ROLE dispatch LOGIN;
+\password dispatch
+CREATE DATABASE ems_dispatch OWNER dispatch;
+```
+
+Проверьте подключение через `psql -h 127.0.0.1 -U dispatch -d ems_dispatch`. Используйте существующую БД вместо создания повторно, если она уже есть. Docker привязывает порт только к localhost; не включайте внешний доступ для учебной БД.
+
+### 3. FastAPI
+
+```bash
+poetry run alembic upgrade head
+poetry run uvicorn backend.app.main:app --reload
+```
+
+Проверьте [Swagger](http://127.0.0.1:8000/docs), [FastAPI](http://127.0.0.1:8000/health) и [PostgreSQL](http://127.0.0.1:8000/health/db). `/health` возвращает `status: ok` независимо от БД, `/health/db` выполняет `SELECT 1` и возвращает HTTP 503, если подключение недоступно. Пока миграций предметной области нет: backend-разработчик добавляет ORM-модели на `backend.app.models.base.Base` и импортирует их в `migrations/env.py` перед автогенерацией.
+
+Дополнительная проверка реальной БД (после настройки `.env`):
+
+```bash
+RUN_DB_TESTS=1 poetry run python -m pytest backend/tests -q
+```
+
+### 4. Frontend — из `frontend/`
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Откройте http://127.0.0.1:5173. Стартовая страница показывает состояние React, FastAPI и PostgreSQL; это не готовый интерфейс диспетчера. `npm run build` проверяет TS и собирает проект. Vite проксирует `/api/v1`, `/ws/v1`, `/health` на backend; по умолчанию `127.0.0.1:8000`.
+
+### Работа в ветках
+
+После мержа технической подготовки в `main` каждый участник обновляет свою ветку через merge `main`. Не создавайте отдельные несовместимые DTO. Frontend использует `frontend/src/types/contracts.ts`.
 
 Учебный прототип на синтетических данных, не предназначенный для реальных медицинских вызовов.

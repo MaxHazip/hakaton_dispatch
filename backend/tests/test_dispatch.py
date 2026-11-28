@@ -300,6 +300,29 @@ def test_manual_fact_edit_schedules_current_revision_only(dispatch_context, monk
     assert len(scheduled) == 1
 
 
+def test_retry_pending_analysis_reschedules_without_editing_facts(dispatch_context, monkeypatch):
+    from backend.app import main
+    client, (owner, other, _), _, _ = dispatch_context
+    client.post("/api/v1/shifts/start", headers=owner)
+    detail = client.post("/api/v1/calls", headers=owner, json={"source": "manual"}).json()
+    path = f"/api/v1/calls/{detail['call']['id']}"
+    scheduled = []
+    class Coordinator:
+        def schedule(self, user_id, call_id):
+            scheduled.append((user_id, call_id))
+            return True
+    monkeypatch.setattr(main.app.state, "analysis_coordinator", Coordinator(), raising=False)
+    retry = path + "/analysis/retry"
+    error(client.post(retry, headers=owner, json={"expected_revision": 0}), 409, "ANALYSIS_INPUT_REQUIRED")
+    edited = client.patch(path + "/facts/age", headers=owner, json={"expected_revision": 0, "status": "known", "value": 30, "reason": "Учебный ввод"}).json()
+    assert edited["revision"] == 1
+    error(client.post(retry, headers=other, json={"expected_revision": 1}), 404, "NOT_FOUND")
+    retried = client.post(retry, headers=owner, json={"expected_revision": 1})
+    assert retried.status_code == 200 and retried.json()["facts"] == edited["facts"]
+    assert retried.json()["revision"] == 1 and len(scheduled) == 2
+    error(client.post(retry, headers=owner, json={"expected_revision": 0}), 409, "REVISION_CONFLICT")
+
+
 def test_open_audio_cannot_finish_even_with_override(dispatch_context):
     client, (owner, _, _), _, _ = dispatch_context
     client.post("/api/v1/shifts/start", headers=owner)

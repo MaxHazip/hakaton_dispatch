@@ -146,6 +146,10 @@ export interface TriageEdit {
   reason: string;
 }
 
+export interface AnalysisRetry {
+  expected_revision: number;
+}
+
 export interface CallSummary {
   id: string;
   shift_id: string;

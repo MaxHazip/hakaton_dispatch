@@ -41,6 +41,7 @@ Base URL `/api/v1`. Заголовок `Authorization: Bearer <access_token>` к
 | PATCH /calls/{call_id}/facts/{code} | FactEdit | 200 CallDetail | dispatcher |
 | PATCH /calls/{call_id}/contact | ContactEdit | 200 CallDetail | dispatcher |
 | PATCH /calls/{call_id}/triage | TriageEdit | 200 CallDetail | dispatcher |
+| POST /calls/{call_id}/analysis/retry | AnalysisRetry | 200 CallDetail | dispatcher |
 | POST /calls/{call_id}/finish | CallFinish | 200 CallCard | dispatcher |
 | POST /calls/{call_id}/cancel | CallCancel | 200 CallDetail | dispatcher |
 | GET /calls/{call_id}/card | — | 200 CallCard | dispatcher |
@@ -68,6 +69,8 @@ REST: `{ "error": { "code": "REVISION_CONFLICT", "message": "Данные изм
 | 503 | SERVICE_UNAVAILABLE | ручной режим / повтор чтения с задержкой |
 
 `retryable` не разрешает слепой повтор POST/PATCH. Если HTTP-запрос создания завершился неизвестно, проверить GET current/active перед повтором. Ошибка AI при действующем звонке — обновление статуса, не потеря ручного интерфейса.
+
+`AnalysisRetry` содержит актуальный `expected_revision`. Для собственного активного вызова с сохранённым входом в `pending` повторно планирует анализ этой версии; для `unavailable` создаёт новую ревизию входа для явного повторного анализа. Ручные факты не удаляются. Без входа или при актуальном результате — 409, без адаптера или при занятой очереди — 503. Клиент читает новый снимок перед повтором.
 
 
 ## 6. Агрегаты и оповещения

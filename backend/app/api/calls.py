@@ -3,7 +3,8 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, Response
 
 from backend.app.core.dependencies import CallServiceDep, DispatcherUser
-from backend.app.schemas.models import (CallCancel, CallCard, CallCreate, CallDetail, CallFinish, CallPage,
+from backend.app.core.errors import AppError
+from backend.app.schemas.models import (AnalysisRetry, CallCancel, CallCard, CallCreate, CallDetail, CallFinish, CallPage,
                                        CallStatus, Code, ContactEdit, ErrorResponse, FactEdit, TriageEdit)
 
 router = APIRouter(prefix="/api/v1/calls", tags=["Calls"],
@@ -56,6 +57,20 @@ async def edit_fact(call_id: UUID, code: Code, body: FactEdit, user: DispatcherU
 async def confirm_decision(call_id: UUID, body: TriageEdit, user: DispatcherUser, service: CallServiceDep, response: Response):
     response.headers["Cache-Control"] = "no-store"
     return await service.confirm_decision(user.id, call_id, body)
+
+
+@router.post("/{call_id}/analysis/retry", response_model=CallDetail)
+async def retry_analysis(call_id: UUID, body: AnalysisRetry, user: DispatcherUser, service: CallServiceDep, response: Response, request: Request):
+    response.headers["Cache-Control"] = "no-store"
+    # Resolve ownership even when the adapter is unavailable.
+    await service.get(user.id, call_id)
+    coordinator = getattr(request.app.state, "analysis_coordinator", None)
+    if coordinator is None:
+        raise AppError(503, "ANALYSIS_UNAVAILABLE", "AI-анализ не подключён")
+    detail = await service.retry_analysis(user.id, call_id, body)
+    if not coordinator.schedule(user.id, call_id):
+        raise AppError(503, "ANALYSIS_BUSY", "Очередь анализа занята; сохранённые данные не потеряны", retryable=True)
+    return detail
 
 
 @router.post("/{call_id}/finish", response_model=CallCard)

@@ -155,6 +155,55 @@ def test_timeout_marks_unavailable(analysis):
     asyncio.run(scenario())
 
 
+def test_recover_pending_after_restart(analysis):
+    async def scenario():
+        data = snapshot()
+        user = uuid4()
+        class Store:
+            applied = []
+            async def pending(self): return [(user, data.call_id)]
+            async def input(self, *_): return data
+            async def apply(self, _, current, facts): self.applied.append((current.input_revision, facts))
+        class Port:
+            async def analyze(self, data): return result(data)
+        store = Store()
+        coordinator = analysis.AnalysisCoordinator(Port(), store)
+        await coordinator.recover_once()
+        await coordinator.recover_once()
+        assert len(coordinator.tasks) == 1
+        await asyncio.gather(*coordinator.tasks.values())
+        assert len(store.applied) == 1 and store.applied[0][0] == 1
+        await coordinator.close()
+    asyncio.run(scenario())
+
+
+def test_retry_unavailable_invalidates_revision_without_changing_facts(analysis):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from backend.app.schemas.models import AnalysisRetry
+    from backend.app.services.calls import CallService
+
+    async def scenario():
+        call_id, user_id = uuid4(), uuid4()
+        row = SimpleNamespace(id=call_id, status="active", revision=4, analysis_input_revision=2)
+        audit = []
+        class Dispatch:
+            @asynccontextmanager
+            async def transaction(self, *_): yield object()
+            def audit(self, _, event, *_args, **_kwargs): audit.append(event)
+        class Calls:
+            async def owned(self, *_): return row
+        class Service(CallService):
+            async def _detail(self, call):
+                return SimpleNamespace(suggestion=SimpleNamespace(status="unavailable" if call.revision == 4 else "pending"))
+        service = Service(Dispatch(), None, Calls())
+        detail = await service.retry_analysis(user_id, call_id, AnalysisRetry(expected_revision=4))
+        assert detail.suggestion.status == "pending"
+        assert (row.revision, row.analysis_input_revision) == (5, 3)
+        assert audit == ["analysis.retry_requested"]
+    asyncio.run(scenario())
+
+
 def test_store_rechecks_revision_and_preserves_manual_fact(analysis, monkeypatch):
     from contextlib import asynccontextmanager
     from types import SimpleNamespace

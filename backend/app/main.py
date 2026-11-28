@@ -31,6 +31,7 @@ async def lifespan(app: FastAPI):
     aggregate_task = None
     stress_task = None
     coordinator = None
+    recovery_task = None
     configured_speech = False
     try:
         factory = getattr(app.state, "triage_port_factory", None)
@@ -47,6 +48,7 @@ async def lifespan(app: FastAPI):
                 logger.warning("Local triage unavailable: %s", type(exc).__name__)
         if coordinator is not None:
             app.state.analysis_coordinator = coordinator
+            recovery_task = asyncio.create_task(coordinator.recovery_loop())
         if settings.ASR_MODEL_PATH is not None:
             if not settings.ASR_MODEL_PATH.is_dir():
                 logger.warning("Local ASR model directory does not exist")
@@ -71,6 +73,9 @@ async def lifespan(app: FastAPI):
             await asyncio.gather(stress_task, return_exceptions=True)
             app.state.demo_acoustics = None
         if coordinator is not None:
+            if recovery_task is not None:
+                recovery_task.cancel()
+                await asyncio.gather(recovery_task, return_exceptions=True)
             await coordinator.close()
             app.state.analysis_coordinator = None
         if aggregate_task is not None:

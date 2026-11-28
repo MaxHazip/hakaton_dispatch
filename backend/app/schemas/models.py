@@ -145,6 +145,8 @@ class TriageEdit(DTO):
     reviewed_analysis_revision: NonNeg
     priority: Priority
     reason: Reason
+class AnalysisRetry(DTO):
+    expected_revision: NonNeg
 class CallSummary(DTO):
     id: UUID
     shift_id: UUID

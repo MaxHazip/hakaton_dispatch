@@ -6,7 +6,7 @@ from backend.app.models import Call, CallCard as CardRow, TriageDecision as Deci
 from backend.app.repositories.calls import CallRepository
 from backend.app.repositories.dispatch import DispatchRepository
 from backend.app.repositories.shifts import ShiftRepository
-from backend.app.schemas.models import (CallCancel, CallCard, CallCreate, CallDetail, CallFinish, CallPage,
+from backend.app.schemas.models import (AnalysisRetry, CallCancel, CallCard, CallCreate, CallDetail, CallFinish, CallPage,
                                        CallStatus, CallSummary, Contact, ContactEdit, Fact, FactEdit, Question,
                                        TranscriptSegment, TriageDecision, TriageEdit, TriageSuggestion)
 from backend.app.services.demo_facts import FIELDS, invalid_field, validate_fact
@@ -127,6 +127,25 @@ class CallService:
             call.analysis_input_revision += 1
             self.dispatch.audit(user, "call.fact_edited", call.id, call_id=call.id, reason=body.reason.strip(),
                                 fact_code=code, revision_before=before, revision_after=call.revision)
+            return await self._detail(call)
+
+    async def retry_analysis(self, dispatcher_id: UUID, call_id: UUID, body: AnalysisRetry) -> CallDetail:
+        async with self.dispatch.transaction(dispatcher_id) as user:
+            call = await self._owned(dispatcher_id, call_id)
+            self._check_edit(call, body.expected_revision)
+            if call.analysis_input_revision == 0:
+                raise AppError(409, "ANALYSIS_INPUT_REQUIRED", "Сначала добавьте учебные данные")
+            detail = await self._detail(call)
+            if detail.suggestion.status == "pending":
+                return detail
+            if detail.suggestion.status != "unavailable":
+                raise AppError(409, "ANALYSIS_ALREADY_CURRENT", "Анализ уже актуален")
+            before = call.revision
+            # Explicit retry invalidates the previous unavailable result, never the manual facts.
+            call.analysis_input_revision += 1
+            call.revision += 1
+            self.dispatch.audit(user, "analysis.retry_requested", call.id, call_id=call.id,
+                                revision_before=before, revision_after=call.revision)
             return await self._detail(call)
 
     async def confirm_decision(self, dispatcher_id: UUID, call_id: UUID, body: TriageEdit) -> CallDetail:

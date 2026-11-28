@@ -208,7 +208,7 @@ function HistoryView({ records, activeId, connected = false }: { records: Archiv
   )
 }
 
-export function Workspace({ snapshot, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false }: {
+export function Workspace({ snapshot, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false, onRetryAnalysis, retryBusy = false }: {
   snapshot: CallDetail
   history: ArchivedCall[]
   reviewed: boolean
@@ -220,6 +220,8 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
   onReset: () => void
   onFailAnalysis: () => void
   connected?: boolean
+  onRetryAnalysis?: () => void
+  retryBusy?: boolean
 }) {
   const [view, setView] = useState<'call' | 'history'>('call')
   const [evidence, setEvidence] = useState<string | null>(null)
@@ -274,6 +276,10 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
                 <PanelHeading icon={<Sparkles size={20} />} title="Предварительная срочность" />
                 <div role="status"><ZoneBadge zone="unknown" label="Только ручное решение" /></div>
                 <p className="analysis-reason">Анализ: {analysisLabels[snapshot.suggestion.status]}</p>
+                {connected && <p className="analysis-reason">Обработано: {snapshot.analyzed_input_revision ?? '—'} / {snapshot.analysis_input_revision}</p>}
+                {connected && !finished && snapshot.analysis_input_revision > 0 && ['pending', 'unavailable'].includes(snapshot.suggestion.status) && onRetryAnalysis && (
+                  <button className="button button-secondary" disabled={retryBusy} type="button" onClick={onRetryAnalysis}>Повторить анализ</button>
+                )}
                 {snapshot.suggestion.reasons.map((reason) => <p className="analysis-reason" key={reason}>{reason}</p>)}
                 {!connected && !finished && snapshot.suggestion.status !== 'unavailable' && (
                   <button className="text-button" type="button" onClick={onFailAnalysis}>Имитировать сбой ИИ</button>

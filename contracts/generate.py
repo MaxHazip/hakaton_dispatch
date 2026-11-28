@@ -45,6 +45,7 @@ route('GET','/calls/{call_id}',m.CallDetail,params=call)
 route('PATCH','/calls/{call_id}/facts/{code}',m.CallDetail,m.FactEdit,params=call+(('code',m.Code,P),))
 route('PATCH','/calls/{call_id}/contact',m.CallDetail,m.ContactEdit,params=call)
 route('PATCH','/calls/{call_id}/triage',m.CallDetail,m.TriageEdit,params=call)
+route('POST','/calls/{call_id}/analysis/retry',m.CallDetail,m.AnalysisRetry,params=call)
 route('POST','/calls/{call_id}/finish',m.CallCard,m.CallFinish,params=call)
 route('POST','/calls/{call_id}/cancel',m.CallDetail,m.CallCancel,params=call)
 route('GET','/calls/{call_id}/card',m.CallCard,params=call)
@@ -73,7 +74,7 @@ def ts(s):
 lines=['// GENERATED from Python DTOs. Do not edit by hand.','// UUID and RFC3339 timestamps are strings. Runtime checks live in Python/JSON Schema.','']
 for n in ['Role','Speaker','Priority','Zone','CallStatus','SpeechStatus','AnalysisStatus','Source','FactValue']:
     lines.append(f'export type {n} = {ts(TypeAdapter(getattr(m,n)).json_schema())};')
-requests={'LoginRequest','ShiftEnd','CallCreate','FactEdit','ContactEdit','TriageEdit','CallFinish','CallCancel'}
+requests={'LoginRequest','ShiftEnd','CallCreate','FactEdit','ContactEdit','TriageEdit','AnalysisRetry','CallFinish','CallCancel'}
 for n,c in models.items():
     s=c.model_json_schema(); required=set(s.get('required',[])); lines.append(f'\nexport interface {n} {{')
     for key,v in s['properties'].items():

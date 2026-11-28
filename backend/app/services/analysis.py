@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from backend.app.ai.ports import TriagePort
 from backend.app.core.database import async_session_maker
-from backend.app.models import CallFact, TriageAssessment
+from backend.app.models import Call, CallFact, TriageAssessment, User
 from backend.app.repositories.calls import CallRepository
 from backend.app.repositories.dispatch import DispatchRepository
 from backend.app.schemas.models import Fact, Pressure, TranscriptSegment, TriageInput, TriageOutput
@@ -44,6 +44,16 @@ def validated_facts(data: TriageInput, output: TriageOutput) -> list[Fact]:
 
 
 class AnalysisStore:
+    async def pending(self) -> list[tuple[UUID, UUID]]:
+        """Recover persisted input revisions after a process restart or lost scheduling event."""
+        async with async_session_maker() as session:
+            rows = await session.execute(select(Call.dispatcher_id, Call.id).join(User, User.id == Call.dispatcher_id)
+                .where(Call.status == "active", User.role == "dispatcher", User.is_active.is_(True),
+                       Call.analysis_input_revision > 0,
+                       Call.analyzed_input_revision.is_distinct_from(Call.analysis_input_revision))
+                .order_by(Call.started_at, Call.id).limit(32))
+            return [tuple(row) for row in rows.all()]
+
     async def input(self, dispatcher_id: UUID, call_id: UUID) -> TriageInput | None:
         async with async_session_maker() as session:
             async with DispatchRepository(session).transaction(dispatcher_id, write=False):
@@ -105,16 +115,30 @@ class AnalysisCoordinator:
         self.limit = asyncio.Semaphore(1)
         self.closed = False
 
-    def schedule(self, dispatcher_id: UUID, call_id: UUID):
+    def schedule(self, dispatcher_id: UUID, call_id: UUID) -> bool:
         if self.closed:
-            return
+            return False
         if call_id in self.tasks:
             self.dirty.add(call_id)
-            return
+            return True
         if len(self.tasks) >= 32:
-            return
+            return False
         self.dirty.add(call_id)
         self.tasks[call_id] = asyncio.create_task(self._run(dispatcher_id, call_id))
+        return True
+
+    async def recover_once(self):
+        for dispatcher_id, call_id in await self.store.pending():
+            if call_id not in self.tasks:
+                self.schedule(dispatcher_id, call_id)
+
+    async def recovery_loop(self):
+        while not self.closed:
+            try:
+                await self.recover_once()
+            except Exception as exc:
+                logger.warning("Analysis recovery failed: %s", type(exc).__name__)
+            await asyncio.sleep(10)
 
     async def _run(self, dispatcher_id: UUID, call_id: UUID):
         try:
@@ -130,7 +154,8 @@ class AnalysisCoordinator:
                         facts = validated_facts(data, output)
                         if output.suggestion.status == "unavailable":
                             facts = None
-                    except Exception:
+                    except Exception as exc:
+                        logger.warning("Analysis adapter failed: %s", type(exc).__name__)
                         facts = None
                     await self.store.apply(dispatcher_id, data, facts)
         except Exception as exc:

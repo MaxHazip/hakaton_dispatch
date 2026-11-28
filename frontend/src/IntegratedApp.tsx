@@ -142,12 +142,20 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
       setDetail(next); setHistory(old => [{card, snapshot: next}, ...old.filter(record => record.card.call_id !== card.call_id)]); setOverride('')
     } catch (e) { setError(String(e)) } finally { setBusy(false) }
   }
+  async function retryAnalysis() {
+    if (!detail || busy) return
+    setBusy(true); setError('')
+    try {
+      const next = await api<CallDetail>(`/calls/${detail.call.id}/analysis/retry`, token, 'POST', { expected_revision: detail.revision })
+      setDetail(old => old?.call.id === next.call.id && next.revision >= old.revision ? next : old)
+    } catch (e) { setError(String(e)) } finally { setBusy(false) }
+  }
   const reviewed = detail?.decision != null && detail.decision.reviewed_analysis_revision === detail.analysis_revision
   return <Shell user={session.user} stress={stress?.current ?? undefined} connected onLogout={onLogout}>
     {error && <p className="panel form-error" role="alert">{error}</p>}
     <div hidden={shield || queueDemo}>
       <LiveDemo token={token} detail={detail} setDetail={setDetail} />
-      {detail && <Workspace snapshot={detail} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} />}
+      {detail && <Workspace snapshot={detail} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} />}
       {!detail && history.length > 0 && <Workspace snapshot={history[0].snapshot} history={history} reviewed={false} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={() => {}} onFinish={() => {}} />}
       {detail?.call.status === 'active' && <>
         <form className="panel decision-form" onSubmit={e => {e.preventDefault(); void update('/contact', { expected_revision: detail.revision, contact: {location: location || null, callback_phone: phone || null} })}}><h3>Контакт</h3><label>Учебный адрес<input value={location} onChange={e => setLocation(e.target.value)} /></label><label>Учебный номер<input value={phone} onChange={e => setPhone(e.target.value)} /></label><button className="button button-secondary" disabled={busy}>Сохранить контакт</button></form>

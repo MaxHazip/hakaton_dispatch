@@ -127,6 +127,8 @@ class AnalysisCoordinator:
                         async with asyncio.timeout(self.timeout):
                             output = await self.port.analyze(data.model_copy(deep=True))
                         facts = validated_facts(data, output)
+                        if output.suggestion.status == "unavailable":
+                            facts = None
                     except Exception:
                         facts = None
                     await self.store.apply(dispatcher_id, data, facts)

@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import asyncio
+import logging
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -18,7 +19,11 @@ from backend.app.core.errors import register_error_handlers
 from backend.app.websocket.calls import router as call_stream_router
 from backend.app.websocket.dashboard import router as dashboard_stream_router
 from backend.app.core.config import settings
-from backend.app.ai.local_speech import LocalWhisperRecognizer, WindowSpeechPort
+from backend.app.ai.speech import FasterWhisperSpeech
+from backend.app.ai.triage import create_local_triage
+from backend.app.ai.stress import ExperimentalStress
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -26,24 +31,41 @@ async def lifespan(app: FastAPI):
     aggregate_task = None
     stress_task = None
     coordinator = None
+    configured_speech = False
     try:
         factory = getattr(app.state, "triage_port_factory", None)
         if factory is not None:
-            coordinator = AnalysisCoordinator(factory())
+            coordinator = AnalysisCoordinator(factory(), timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS)
+        elif settings.AI_E5_MODEL_PATH is not None:
+            try:
+                from backend.app.core.config import ROOT_DIR
+                port = await asyncio.to_thread(create_local_triage, ROOT_DIR / "demo/scenarios/rag-corpus.v1.json",
+                    settings.AI_E5_MODEL_PATH, ollama_url=settings.AI_OLLAMA_URL, ollama_model=settings.AI_OLLAMA_MODEL,
+                    ollama_timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS - 2, analysis_timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS - 1)
+                coordinator = AnalysisCoordinator(port, timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS)
+            except Exception as exc:
+                logger.warning("Local triage unavailable: %s", type(exc).__name__)
+        if coordinator is not None:
             app.state.analysis_coordinator = coordinator
         if settings.ASR_MODEL_PATH is not None:
-            recognizer = LocalWhisperRecognizer(settings.ASR_MODEL_PATH)
-            app.state.speech_port_factory = lambda: WindowSpeechPort(recognizer, settings.ASR_WINDOW_MS)
+            if not settings.ASR_MODEL_PATH.is_dir():
+                logger.warning("Local ASR model directory does not exist")
+            else:
+                speech = FasterWhisperSpeech(str(settings.ASR_MODEL_PATH.resolve()), device=settings.ASR_DEVICE, compute_type=settings.ASR_COMPUTE_TYPE)
+                app.state.speech_port_factory = lambda: speech
+                configured_speech = True
         if settings.DASHBOARD_AGGREGATION_ENABLED:
             aggregate_task = asyncio.create_task(aggregate_loop())
         stress_factory = getattr(app.state, "stress_port_factory", None)
-        if stress_factory is not None and settings.DEMO_STRESS_DISPATCHER_IDS:
-            port = stress_factory()
+        if settings.DEMO_STRESS_DISPATCHER_IDS:
+            port = stress_factory() if stress_factory is not None else ExperimentalStress()
             cache = DemoAcoustics(settings.DEMO_STRESS_DISPATCHER_IDS)
             app.state.demo_acoustics = cache
             stress_task = asyncio.create_task(measurement_loop(port, cache, settings.DEMO_STRESS_INTERVAL_SECONDS))
         yield
     finally:
+        if configured_speech:
+            app.state.speech_port_factory = None
         if stress_task is not None:
             stress_task.cancel()
             await asyncio.gather(stress_task, return_exceptions=True)

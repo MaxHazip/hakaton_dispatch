@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readPcmWav } from '../src/audio/wav.ts'
+import { readFileSync } from 'node:fs'
 
 function wav() {
   const bytes = new ArrayBuffer(44 + 640)
@@ -22,4 +23,12 @@ test('rejects incompatible or damaged WAV', () => {
   new DataView(wrong).setUint16(22, 2, true)
   assert.throws(() => readPcmWav(wrong), /PCM16/)
   assert.throws(() => readPcmWav(wav().slice(0, 48)), /WAV/)
+})
+
+test('bundled Ilya sample has two synchronized valid tracks', () => {
+  const read = role => {
+    const bytes = readFileSync(new URL(`../../demo/audio/first-call-${role}.wav`, import.meta.url))
+    return readPcmWav(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+  }
+  assert.equal(read('caller').byteLength, read('dispatcher').byteLength)
 })

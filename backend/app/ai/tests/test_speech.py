@@ -1,0 +1,239 @@
+import asyncio
+import base64
+import sys
+import unittest
+from importlib.util import find_spec
+from math import pi, sin
+from threading import get_ident
+from types import ModuleType, SimpleNamespace
+from uuid import uuid4
+
+from backend.app.ai.ports import AIUnavailable
+from backend.app.ai.speech import FasterWhisperSpeech
+from backend.app.schemas.models import AudioChunk, Speaker
+
+
+def chunk(call_id, speaker: Speaker, seq, start_ms, duration_ms, *, voiced=False):
+    amplitude = {"dispatcher": 1000, "caller": 2000}[speaker] if voiced else 0
+    sample = amplitude.to_bytes(2, "little", signed=True) + (-amplitude).to_bytes(2, "little", signed=True)
+    pcm = sample * (8 * duration_ms)
+    return AudioChunk(
+        call_id=call_id,
+        speaker=speaker,
+        seq=seq,
+        start_ms=start_ms,
+        pcm_s16le_b64=base64.b64encode(pcm).decode("ascii"),
+    )
+
+
+class KnownSpeechModel:
+    def __init__(self, model, *, device, compute_type):
+        pass
+
+    def transcribe(self, audio, *, language, **kwargs):
+        assert language == "ru"
+        text = " У отца кружится голова. " if max(audio) > 0.05 else " Скорая помощь. "
+        return iter([SimpleNamespace(start=-0.25, end=30.0, text=text)]), None
+
+
+@unittest.skipUnless(find_spec("numpy"), "Requires NumPy from the Faster Whisper runtime")
+class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.provider = ModuleType("faster_whisper")
+        self.provider.WhisperModel = KnownSpeechModel
+        previous_provider = sys.modules.get("faster_whisper")
+        if previous_provider is None:
+            self.addCleanup(sys.modules.pop, "faster_whisper", None)
+        else:
+            self.addCleanup(sys.modules.__setitem__, "faster_whisper", previous_provider)
+        sys.modules["faster_whisper"] = self.provider
+        self.speech = FasterWhisperSpeech("test-model", device="cpu", compute_type="int8")
+        self.call_id = uuid4()
+
+    async def test_silence_finalizes_known_russian_speech_within_received_audio(self):
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+
+        silence = chunk(self.call_id, "dispatcher", 0, 0, 500)
+        voice = chunk(self.call_id, "dispatcher", 1, 900, 500, voiced=True)
+        end = chunk(self.call_id, "dispatcher", 2, 1400, 800)
+
+        self.assertEqual(await self.speech.push(silence), [])
+        self.assertEqual(await self.speech.push(voice), [])
+        batch, = await self.speech.push(end)
+        segment, = batch.final_segments
+        self.assertEqual(batch.call_id, self.call_id)
+        self.assertEqual(segment.speaker, "dispatcher")
+        self.assertEqual(segment.text, "Скорая помощь.")
+        self.assertEqual(segment.start_ms, 900)
+        self.assertLessEqual(segment.end_ms, 2200)
+        self.assertGreaterEqual(segment.end_ms, 1400)
+        self.assertIsNone(segment.confidence)
+        self.assertEqual(await self.speech.flush(self.call_id), [])
+
+    async def test_resending_audio_does_not_repeat_a_final_segment(self):
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+
+        voice = chunk(self.call_id, "caller", 0, 0, 500, voiced=True)
+        end = chunk(self.call_id, "caller", 1, 500, 1000)
+
+        with self.assertRaisesRegex(ValueError, "AUDIO_SEQ_GAP"):
+            await self.speech.push(end)
+        self.assertEqual(await self.speech.push(voice), [])
+        with self.assertRaisesRegex(ValueError, "AUDIO_SEQ_CONFLICT"):
+            await self.speech.push(chunk(self.call_id, "caller", 0, 0, 500))
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            await self.speech.push(chunk(self.call_id, "caller", 1, 450, 1000))
+        self.assertEqual(len(await self.speech.push(end)), 1)
+        self.assertEqual(await self.speech.push(voice), [])
+        self.assertEqual(await self.speech.push(end), [])
+        self.assertEqual(await self.speech.flush(self.call_id), [])
+
+    async def test_acoustics_use_only_dispatcher_audio_and_expire_with_the_window(self):
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+        tone = b"".join(
+            int(4000 * sin(2 * pi * index / 80)).to_bytes(2, "little", signed=True)
+            for index in range(80)
+        ) * 200
+        encoded_tone = base64.b64encode(tone).decode("ascii")
+        updates = []
+        for seq in range(40):
+            caller = chunk(self.call_id, "caller", seq, seq * 1000, 1000)
+            caller.pcm_s16le_b64 = encoded_tone
+            batches = await self.speech.push(caller)
+            self.assertTrue(all(batch.dispatcher_acoustics is None for batch in batches))
+
+            dispatcher = chunk(self.call_id, "dispatcher", seq, seq * 1000, 1000)
+            if seq < 10:
+                dispatcher.pcm_s16le_b64 = encoded_tone
+            batches = await self.speech.push(dispatcher)
+            updates.extend(batch.dispatcher_acoustics for batch in batches if batch.dispatcher_acoustics is not None)
+
+        first, second = updates
+        self.assertEqual(first.speaker, "dispatcher")
+        self.assertEqual((first.features.window_start_ms, first.features.window_end_ms), (0, 30_000))
+        self.assertEqual((first.features.quality, first.features.voiced_seconds), ("good", 10))
+        self.assertAlmostEqual(first.features.pitch_median_hz, 200, delta=5)
+        self.assertEqual(first.features.pause_ratio, 0.667)
+        self.assertEqual((second.features.window_start_ms, second.features.window_end_ms), (10_000, 40_000))
+        self.assertEqual(second.features.quality, "unavailable")
+        self.assertIsNone(second.features.pitch_median_hz)
+
+    async def test_endpoint_preserves_quiet_audio_contiguous_with_the_speech_onset(self):
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+
+        await self.speech.push(chunk(self.call_id, "dispatcher", 0, 0, 120))
+        await self.speech.push(chunk(self.call_id, "dispatcher", 1, 120, 500, voiced=True))
+        batch, = await self.speech.flush(self.call_id)
+        segment, = batch.final_segments
+        self.assertEqual((segment.start_ms, segment.end_ms), (0, 620))
+
+    async def test_continuous_speech_finalizes_at_a_bounded_window(self):
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+
+        start_ms = 0
+        for seq, duration_ms in enumerate([1000] * 10 + [999] * 5):
+            frame = chunk(self.call_id, "caller", seq, start_ms, duration_ms, voiced=True)
+            self.assertEqual(await self.speech.push(frame), [])
+            start_ms += duration_ms
+
+        batch, = await self.speech.push(chunk(self.call_id, "caller", 15, 14995, 1000, voiced=True))
+        first, = batch.final_segments
+        remaining, = await self.speech.flush(self.call_id)
+        second, = remaining.final_segments
+
+        self.assertEqual((first.start_ms, first.end_ms), (0, 15000))
+        self.assertEqual((second.start_ms, second.end_ms), (15000, 15995))
+        self.assertNotEqual(first.id, second.id)
+
+    async def test_flush_preserves_roles_and_ids_when_the_same_call_is_replayed(self):
+        dispatcher = chunk(self.call_id, "dispatcher", 0, 200, 400, voiced=True)
+        caller = chunk(self.call_id, "caller", 0, 100, 500, voiced=True)
+
+        async def replay():
+            await self.speech.open(self.call_id)
+            try:
+                self.assertEqual(await self.speech.push(dispatcher), [])
+                self.assertEqual(await self.speech.push(caller), [])
+                batch, = await self.speech.flush(self.call_id)
+                self.assertEqual(await self.speech.flush(self.call_id), [])
+                return batch.final_segments
+            finally:
+                await self.speech.close(self.call_id)
+
+        first, second = await replay()
+        self.assertEqual(
+            (first.speaker, first.text, first.start_ms, first.end_ms),
+            ("caller", "У отца кружится голова.", 100, 600),
+        )
+        self.assertEqual(
+            (second.speaker, second.text, second.start_ms, second.end_ms),
+            ("dispatcher", "Скорая помощь.", 200, 600),
+        )
+        self.assertNotEqual(first.id, second.id)
+        self.assertEqual([first.id, second.id], [segment.id for segment in await replay()])
+        with self.assertRaisesRegex(ValueError, "not open"):
+            await self.speech.push(caller)
+
+    async def test_model_load_and_lazy_inference_failures_are_reported_as_unavailable(self):
+        class BrokenLoad:
+            def __init__(self, *args, **kwargs):
+                raise OSError("weights unavailable")
+
+        self.provider.WhisperModel = BrokenLoad
+        with self.assertRaises(AIUnavailable):
+            await self.speech.open(self.call_id)
+
+        class RetryableInference(KnownSpeechModel):
+            failed = False
+
+            def transcribe(self, audio, **options):
+                recognized, info = super().transcribe(audio, **options)
+
+                def segments():
+                    yield from recognized
+                    if not self.failed:
+                        self.failed = True
+                        raise RuntimeError("decoder unavailable")
+
+                return segments(), info
+
+        self.provider.WhisperModel = RetryableInference
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+        await self.speech.push(chunk(self.call_id, "caller", 0, 0, 500, voiced=True))
+        end = chunk(self.call_id, "caller", 1, 500, 1000)
+        with self.assertRaises(AIUnavailable):
+            await self.speech.push(end)
+        batch, = await self.speech.push(end)
+        self.assertEqual(len(batch.final_segments), 1)
+
+    async def test_warmup_and_call_lifecycles_share_one_model_off_the_event_loop(self):
+        loop_thread = get_ident()
+        initialized = False
+
+        class OneLoadModel(KnownSpeechModel):
+            def __init__(self, model, *, device, compute_type):
+                nonlocal initialized
+                assert get_ident() != loop_thread
+                assert (model, device, compute_type) == ("test-model", "cpu", "int8")
+                assert not initialized
+                initialized = True
+
+            def transcribe(self, audio, **options):
+                assert get_ident() != loop_thread
+                return super().transcribe(audio, **options)
+
+        self.provider.WhisperModel = OneLoadModel
+        await asyncio.gather(self.speech.warmup(), self.speech.warmup())
+        for call_id in [self.call_id, uuid4()]:
+            await self.speech.open(call_id)
+            try:
+                await self.speech.push(chunk(call_id, "dispatcher", 0, 0, 200, voiced=True))
+                self.assertEqual(len(await self.speech.flush(call_id)), 1)
+            finally:
+                await self.speech.close(call_id)

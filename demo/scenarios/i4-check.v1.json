@@ -1,0 +1,48 @@
+{
+  "fixture": "first_call",
+  "added_silence_ms": 1000,
+  "synthetic_baseline": true,
+  "recognition": {
+    "first_segment_ms": 5794.0,
+    "reference_turns_with_text": 8,
+    "unmatched_segments": 0,
+    "median_final_delay_ms": 1115.5,
+    "max_final_delay_ms": 1382.0,
+    "word_error_rate": {
+      "dispatcher": 0.0,
+      "caller": 0.2727
+    }
+  },
+  "triage": {
+    "facts": 5,
+    "questions": 4,
+    "priority": null,
+    "analysis_ms": 3354.7
+  },
+  "dispatcher_acoustics": {
+    "window_start_ms": 0,
+    "window_end_ms": 30000,
+    "voiced_seconds": 6.84,
+    "speech_rate_wpm": 26.0,
+    "pitch_median_hz": 235.3,
+    "rms_dbfs": -23.66,
+    "pause_ratio": 0.772,
+    "quality": "good"
+  },
+  "stress": {
+    "workload_only_score": 15.71,
+    "comparison_score": 37.11,
+    "comparison_zone": "green",
+    "analysis_ms": 0.0,
+    "comparison_factors": [
+      "recent_calls",
+      "recent_high_priority_calls",
+      "shift_calls",
+      "shift_duration",
+      "active_call_duration",
+      "speech_rate_above_baseline",
+      "pitch_above_baseline",
+      "pause_ratio_above_baseline"
+    ]
+  }
+}

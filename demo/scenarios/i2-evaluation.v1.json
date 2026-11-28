@@ -1,0 +1,269 @@
+{
+  "fixtures": 8,
+  "scenarios": 2,
+  "retrieval": [
+    {
+      "id": "first_call",
+      "split": "demo",
+      "expected": "dizziness",
+      "rank": [
+        {
+          "id": "dizziness",
+          "cosine": 0.9092
+        },
+        {
+          "id": "chest_pain",
+          "cosine": 0.8563
+        }
+      ],
+      "elapsed_ms": 6.0
+    },
+    {
+      "id": "chest_pain_negation",
+      "split": "holdout",
+      "expected": "chest_pain",
+      "rank": [
+        {
+          "id": "chest_pain",
+          "cosine": 0.9268
+        },
+        {
+          "id": "dizziness",
+          "cosine": 0.8666
+        }
+      ],
+      "elapsed_ms": 4.1
+    },
+    {
+      "id": "no_matching_scenario",
+      "split": "holdout",
+      "expected": null,
+      "rank": [
+        {
+          "id": "dizziness",
+          "cosine": 0.8552
+        },
+        {
+          "id": "chest_pain",
+          "cosine": 0.8356
+        }
+      ],
+      "elapsed_ms": 3.2
+    },
+    {
+      "id": "calibration_dizziness",
+      "split": "calibration",
+      "expected": "dizziness",
+      "rank": [
+        {
+          "id": "dizziness",
+          "cosine": 0.8868
+        },
+        {
+          "id": "chest_pain",
+          "cosine": 0.8421
+        }
+      ],
+      "elapsed_ms": 3.7
+    },
+    {
+      "id": "calibration_broken_device",
+      "split": "calibration",
+      "expected": null,
+      "rank": [
+        {
+          "id": "dizziness",
+          "cosine": 0.812
+        },
+        {
+          "id": "chest_pain",
+          "cosine": 0.7916
+        }
+      ],
+      "elapsed_ms": 4.1
+    },
+    {
+      "id": "holdout_chest_and_breath",
+      "split": "holdout",
+      "expected": "chest_pain",
+      "rank": [
+        {
+          "id": "chest_pain",
+          "cosine": 0.8912
+        },
+        {
+          "id": "dizziness",
+          "cosine": 0.8691
+        }
+      ],
+      "elapsed_ms": 3.9
+    },
+    {
+      "id": "holdout_both_denied",
+      "split": "holdout",
+      "expected": null,
+      "rank": [
+        {
+          "id": "dizziness",
+          "cosine": 0.8535
+        },
+        {
+          "id": "chest_pain",
+          "cosine": 0.8492
+        }
+      ],
+      "elapsed_ms": 4.1
+    },
+    {
+      "id": "holdout_unintelligible",
+      "split": "holdout",
+      "expected": null,
+      "rank": [
+        {
+          "id": "chest_pain",
+          "cosine": 0.8026
+        },
+        {
+          "id": "dizziness",
+          "cosine": 0.7899
+        }
+      ],
+      "elapsed_ms": 2.6
+    }
+  ],
+  "llm": "qwen3:4b",
+  "extraction": [
+    {
+      "id": "first_call",
+      "split": "demo",
+      "elapsed_ms": 7346.3,
+      "load_ms": 2462.8,
+      "expected": 5,
+      "correct": 4,
+      "missing_or_incorrect": [
+        "blood_pressure"
+      ],
+      "unexpected_or_incorrect": [
+        "blood_pressure",
+        "chest_pain",
+        "shortness_of_breath"
+      ],
+      "rejected_quotes": []
+    },
+    {
+      "id": "chest_pain_negation",
+      "split": "holdout",
+      "elapsed_ms": 2268.5,
+      "load_ms": 5.6,
+      "expected": 3,
+      "correct": 2,
+      "missing_or_incorrect": [
+        "shortness_of_breath"
+      ],
+      "unexpected_or_incorrect": [
+        "shortness_of_breath"
+      ],
+      "rejected_quotes": []
+    },
+    {
+      "id": "no_matching_scenario",
+      "split": "holdout",
+      "elapsed_ms": 314.0,
+      "load_ms": 3.8,
+      "expected": 0,
+      "correct": 0,
+      "missing_or_incorrect": [],
+      "unexpected_or_incorrect": [],
+      "rejected_quotes": []
+    },
+    {
+      "id": "calibration_dizziness",
+      "split": "calibration",
+      "elapsed_ms": 1947.0,
+      "load_ms": 4.3,
+      "expected": 4,
+      "correct": 3,
+      "missing_or_incorrect": [
+        "loss_of_consciousness"
+      ],
+      "unexpected_or_incorrect": [],
+      "rejected_quotes": []
+    },
+    {
+      "id": "calibration_broken_device",
+      "split": "calibration",
+      "elapsed_ms": 401.1,
+      "load_ms": 3.7,
+      "expected": 0,
+      "correct": 0,
+      "missing_or_incorrect": [],
+      "unexpected_or_incorrect": [],
+      "rejected_quotes": []
+    },
+    {
+      "id": "holdout_chest_and_breath",
+      "split": "holdout",
+      "elapsed_ms": 3059.5,
+      "load_ms": 3.5,
+      "expected": 4,
+      "correct": 4,
+      "missing_or_incorrect": [],
+      "unexpected_or_incorrect": [],
+      "rejected_quotes": []
+    },
+    {
+      "id": "holdout_both_denied",
+      "split": "holdout",
+      "elapsed_ms": 1465.3,
+      "load_ms": 3.4,
+      "expected": 2,
+      "correct": 2,
+      "missing_or_incorrect": [],
+      "unexpected_or_incorrect": [],
+      "rejected_quotes": []
+    },
+    {
+      "id": "holdout_unintelligible",
+      "split": "holdout",
+      "elapsed_ms": 334.6,
+      "load_ms": 2.6,
+      "expected": 0,
+      "correct": 0,
+      "missing_or_incorrect": [],
+      "unexpected_or_incorrect": [],
+      "rejected_quotes": []
+    }
+  ],
+  "concurrent_asr_segments": 9,
+  "comparison": {
+    "untyped_list": {
+      "expected_known": 18,
+      "correct_value_and_source": 12,
+      "incorrect_or_unexpected": 13
+    },
+    "nullable_slots": {
+      "expected_known": 18,
+      "correct_value_and_source": 0,
+      "incorrect_or_unexpected": 0
+    },
+    "typed_groups": {
+      "expected_known": 18,
+      "correct_value_and_source": 15,
+      "incorrect_or_unexpected": 4
+    }
+  },
+  "calibration_cutoff_probe": {
+    "score": 0.8494,
+    "false_accepts_on_holdout": [
+      "no_matching_scenario",
+      "holdout_both_denied"
+    ]
+  },
+  "environment": {
+    "python": "3.12.15",
+    "ollama": "0.40.16",
+    "gpu": "RTX 3060 Laptop 6 GiB",
+    "e5_revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "e5_quantization": "qint8_avx512_vnni"
+  }
+}

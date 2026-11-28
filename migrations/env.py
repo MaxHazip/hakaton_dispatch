@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 
-from backend.app.models.base import Base
+from backend.app.models import Base
 from backend.app.core.config import settings
 
 

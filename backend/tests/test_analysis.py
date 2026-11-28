@@ -443,3 +443,43 @@ def test_valid_analysis_preserves_script(analysis):
         validated.script.questions[0].status
         == "answered"
     )
+
+def test_rule_gate_ignores_provider_priority_and_requires_pinned_fixture(analysis):
+    from backend.app.ai.triage import ScenarioCorpus
+    from backend.app.schemas.models import ScriptStep
+    from backend.app.services.script_validation import scenario_version
+
+    data = snapshot()
+    data.transcript[0].text = "Мне 30 лет. Кружится голова."
+    output = result(data)
+    output.facts.append(Fact(code="dizziness", source="ai", status="known",
+                             value=True, evidence_segment_ids=[data.transcript[0].id]))
+    # Arbitrary test label only. This is not a clinical classification rule.
+    corpus = ScenarioCorpus.model_validate({
+        "protocol_version": data.protocol_version, "review_status": "approved",
+        "scenarios": [{"id": "dizziness", "title": "Fixture", "retrieval_text": "Fixture",
+                       "primary_fact_code": "dizziness",
+                       "steps": [{"id": "q_age", "kind": "question", "fact_code": "age", "text": "Fixture question"}],
+                       "approved_rule": {"priority": "yellow", "when": {"age": 30}, "reason": "Synthetic test label"}}],
+    })
+    version = scenario_version(corpus.protocol_version, corpus.scenarios[0])
+    versions = {"dizziness": version}
+    output.scenario_id, output.scenario_version = "dizziness", version
+    output.script_steps = [ScriptStep(id="q_age", order=1, kind="question", text="Fixture question", status="completed")]
+    output.suggestion = TriageSuggestion(status="ready", priority="red", reasons=["Untrusted provider label"],
+        protocol_version=data.protocol_version, evidence_segment_ids=[data.transcript[0].id])
+    assert analysis.validate_analysis(data, output, corpus, versions).suggestion is None
+    assert analysis.validate_analysis(data, output, corpus, versions, {"dizziness": "wrong"}).suggestion is None
+    validated = analysis.validate_analysis(data, output, corpus, versions, versions)
+    assert validated.suggestion.priority == "yellow"
+    assert validated.suggestion.reasons == ["Synthetic test label"]
+    assert validated.suggestion.evidence_segment_ids == [data.transcript[0].id]
+
+    data.manual_facts = [Fact(code="age", status="known", source="dispatcher", value=31)]
+    assert analysis.validate_analysis(data, output, corpus, versions, versions).suggestion is None
+    data.manual_facts = []
+    data.transcript.append(TranscriptSegment(id=uuid4(), speaker="caller", text="Мне 31 год.", start_ms=100, end_ms=200))
+    assert analysis.validate_analysis(data, output, corpus, versions, versions).suggestion is None
+    data.transcript.pop()
+    data.transcript[0].speaker = "dispatcher"
+    assert analysis.validate_analysis(data, output, corpus, versions, versions).suggestion is None

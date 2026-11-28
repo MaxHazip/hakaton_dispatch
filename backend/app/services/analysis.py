@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from collections.abc import Mapping
 
 from backend.app.ai.triage import ScenarioCorpus
-from backend.app.schemas.models import ScenarioScript
+from backend.app.schemas.models import ScenarioScript, TriageSuggestion
+from backend.app.services.priority_validation import verified_priority
 from time import perf_counter
 
 from backend.app.services.script_validation import (
@@ -36,6 +37,7 @@ class ValidatedAnalysis:
 
     facts: list[Fact]
     catalog_message: str | None = None
+    suggestion: TriageSuggestion | None = None
 
     script: ValidatedScript = field(
         default_factory=lambda: ValidatedScript(
@@ -74,6 +76,7 @@ def validate_analysis(
     output: TriageOutput,
     corpus: ScenarioCorpus | None = None,
     allowed_versions: Mapping[str, str] | None = None,
+    approved_priority_versions: Mapping[str, str] | None = None,
 ) -> ValidatedAnalysis | None:
 
     facts = validated_facts(data, output)
@@ -120,6 +123,10 @@ def validate_analysis(
             "Analysis script rejected: %s",
             type(exc).__name__,
         )
+
+    if result.script.script.scenario_id is not None:
+        result.suggestion = verified_priority(data, facts, corpus, result.script.script,
+                                              approved_priority_versions or {})
 
     return result
 
@@ -283,6 +290,10 @@ class AnalysisStore:
                         "Продолжите заполнение вручную."
                     ]
 
+                elif analysis.suggestion is not None:
+                    status = analysis.suggestion.status
+                    reasons = analysis.suggestion.reasons
+
                 elif script.script.scenario_id is not None:
 
                     status = "insufficient_data"
@@ -316,13 +327,12 @@ class AnalysisStore:
 
                     status=status,
 
-                    # Медицинская срочность остаётся ручной.
-                    priority=None,
+                    priority=analysis.suggestion.priority if analysis and analysis.suggestion else None,
 
                     protocol_version=data.protocol_version,
 
                     reasons=reasons,
-                    evidence_segment_ids=[],
+                    evidence_segment_ids=analysis.suggestion.evidence_segment_ids if analysis and analysis.suggestion else [],
 
                     scenario_id=script.script.scenario_id,
 
@@ -367,6 +377,7 @@ class AnalysisCoordinator:
         *,
         corpus: ScenarioCorpus | None = None,
         allowed_versions: Mapping[str, str] | None = None,
+        approved_priority_versions: Mapping[str, str] | None = None,
     ):
     
         self.port = port
@@ -383,6 +394,7 @@ class AnalysisCoordinator:
             allowed_versions or {}
         )
     
+        self.approved_priority_versions = dict(approved_priority_versions or {})
         self.tasks: dict[UUID, asyncio.Task] = {}
         self.dirty: set[UUID] = set()
     
@@ -449,6 +461,7 @@ class AnalysisCoordinator:
                             output=output,
                             corpus=self.corpus,
                             allowed_versions=self.allowed_versions,
+                            approved_priority_versions=self.approved_priority_versions,
                         )
 
                     except Exception as exc:

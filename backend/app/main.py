@@ -52,7 +52,8 @@ async def lifespan(app: FastAPI):
                 versions = {s.id: scenario_version(corpus.protocol_version, s)
                             for s in corpus.scenarios if s.id in {"dizziness", "chest_pain"}}
                 coordinator = AnalysisCoordinator(port, timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS,
-                    corpus=corpus, allowed_versions=versions)
+                    corpus=corpus, allowed_versions=versions,
+                    approved_priority_versions=settings.AI_APPROVED_PRIORITY_VERSIONS)
             except Exception as exc:
                 logger.warning("Local triage unavailable: %s", type(exc).__name__)
         if coordinator is not None:

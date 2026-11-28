@@ -25,7 +25,8 @@ class DatabaseTriage:
                       if (fact := effective.get(s.primary_fact_code)) is not None
                       and fact.status == "known" and fact.value is True}
         if not applicable:
-            return output
+            logger.info('Catalogue lookup skipped: no confirmed primary complaint')
+            return output.model_copy(update={'suggestion': output.suggestion.model_copy(update={'reasons': ['Не подтверждена жалоба, для которой есть сценарий в каталоге.']})})
         text = " ".join(turn.text for turn in data.transcript
                         if turn.speaker == "caller" and (turn.confidence is None or turn.confidence >= .5))
         if not text:
@@ -36,11 +37,13 @@ class DatabaseTriage:
                 hits = await self.search(vector)
         except Exception as exc:
             logger.warning("Catalogue search unavailable: %s", type(exc).__name__)
-            return output
+            return output.model_copy(update={'suggestion': output.suggestion.model_copy(update={'reasons': ['Поиск в базе знаний недоступен.']})})
         candidates = [s for s in hits if s.id in applicable]
         if not candidates:
-            return output
+            logger.info('Catalogue lookup: no applicable verified hits')
+            return output.model_copy(update={'suggestion': output.suggestion.model_copy(update={'reasons': ['В индексе нет подходящего проверенного шаблона. Проверьте индексацию.']})})
         scenario = candidates[0]
+        logger.info('Catalogue lookup succeeded: scenario=%s', scenario.id)
         questions = [Question(id=step.id, text=step.text, fact_code=step.fact_code,
                               status=question_status(effective.get(step.fact_code))) for step in scenario.steps]
         questions.sort(key=lambda question: question.status == "answered")

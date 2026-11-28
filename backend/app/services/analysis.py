@@ -35,6 +35,7 @@ PROTOCOL = "demo-data-entry-v1"
 class ValidatedAnalysis:
 
     facts: list[Fact]
+    catalog_message: str | None = None
 
     script: ValidatedScript = field(
         default_factory=lambda: ValidatedScript(
@@ -81,6 +82,9 @@ def validate_analysis(
         return None
 
     result = ValidatedAnalysis(facts=facts)
+    # Only expose fixed diagnostic messages, never arbitrary provider advice.
+    diagnostics = {'Не подтверждена жалоба, для которой есть сценарий в каталоге.', 'Поиск в базе знаний недоступен.', 'В индексе нет подходящего проверенного шаблона. Проверьте индексацию.'}
+    result.catalog_message = next((r for r in output.suggestion.reasons if r in diagnostics), None)
 
     if corpus is None or not allowed_versions:
         return result
@@ -293,7 +297,7 @@ class AnalysisStore:
                     status = "insufficient_data"
 
                     reasons = [
-                        "Факты требуют проверки.",
+                        analysis.catalog_message or "Факты требуют проверки.",
                         "Доступно ручное заполнение.",
                         "Срочность определяет диспетчер.",
                     ]

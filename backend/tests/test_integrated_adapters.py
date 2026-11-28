@@ -10,6 +10,8 @@ def test_configured_ai_lifespan_connects_ports(monkeypatch, tmp_path):
     from backend.app.ai.speech import FasterWhisperSpeech
     from backend.app.ai.triage import ScenarioCorpus
     from backend.app.services.analysis import PROTOCOL
+    from backend.app.services.database_triage import DatabaseTriage
+    from backend.app.services.script_validation import scenario_version
     from uuid import uuid4
 
     fake_triage = object()
@@ -18,6 +20,7 @@ def test_configured_ai_lifespan_connects_ports(monkeypatch, tmp_path):
         corpus = ScenarioCorpus.model_validate_json(corpus_path.read_bytes())
         assert corpus.protocol_version == PROTOCOL and corpus.review_status == "draft"
         assert model_dir == tmp_path
+        assert kwargs['extract_only'] is True
         return fake_triage
     async def measure(port, cache, interval):
         seen.append((port, cache, interval))
@@ -34,7 +37,16 @@ def test_configured_ai_lifespan_connects_ports(monkeypatch, tmp_path):
 
     async def scenario():
         async with main.lifespan(main.app):
-            assert main.app.state.analysis_coordinator.port is fake_triage
+            coordinator = main.app.state.analysis_coordinator
+            assert isinstance(coordinator.port, DatabaseTriage)
+            assert coordinator.port.local is fake_triage
+            assert coordinator.corpus == coordinator.port.corpus
+            assert coordinator.allowed_versions == {
+                item.id: scenario_version(coordinator.corpus.protocol_version, item)
+                for item in coordinator.corpus.scenarios
+                if item.id in {"dizziness", "chest_pain"}
+            }
+            assert coordinator.allowed_versions
             assert isinstance(main.app.state.speech_port_factory(), FasterWhisperSpeech)
             await asyncio.sleep(0)
             from backend.app.ai.stress import ExperimentalStress

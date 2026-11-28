@@ -29,6 +29,8 @@ class CallService:
         suggestion = TriageSuggestion(status="pending", priority=None)
         questions = []
         facts = [Fact.model_validate(row, from_attributes=True) for row in await self.calls.facts(call.id)]
+        if call.analyzed_input_revision != call.analysis_input_revision:
+            facts = [fact for fact in facts if fact.source == "dispatcher"]
         if (assessment is not None and call.analyzed_input_revision == call.analysis_input_revision
                 and assessment.based_on_input_revision == call.analysis_input_revision
                 and assessment.based_on_transcript_revision == call.transcript_revision):

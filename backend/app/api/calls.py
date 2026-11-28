@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query, Request, Response
 
 from backend.app.core.dependencies import CallServiceDep, DispatcherUser
 from backend.app.schemas.models import (CallCancel, CallCard, CallCreate, CallDetail, CallFinish, CallPage,
@@ -43,9 +43,13 @@ async def edit_contact(call_id: UUID, body: ContactEdit, user: DispatcherUser, s
 
 
 @router.patch("/{call_id}/facts/{code}", response_model=CallDetail)
-async def edit_fact(call_id: UUID, code: Code, body: FactEdit, user: DispatcherUser, service: CallServiceDep, response: Response):
+async def edit_fact(call_id: UUID, code: Code, body: FactEdit, user: DispatcherUser, service: CallServiceDep, response: Response, request: Request):
     response.headers["Cache-Control"] = "no-store"
-    return await service.edit_fact(user.id, call_id, code, body)
+    detail = await service.edit_fact(user.id, call_id, code, body)
+    coordinator = getattr(request.app.state, "analysis_coordinator", None)
+    if coordinator is not None:
+        coordinator.schedule(user.id, call_id)
+    return detail
 
 
 @router.patch("/{call_id}/triage", response_model=CallDetail)

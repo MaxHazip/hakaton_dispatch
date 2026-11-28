@@ -13,9 +13,10 @@ from backend.app.services.demo_extraction import extract_explicit_age
 
 
 class SpeechStore:
-    def __init__(self, dispatcher_id: UUID, call_id: UUID):
+    def __init__(self, dispatcher_id: UUID, call_id: UUID, analysis=None):
         self.dispatcher_id = dispatcher_id
         self.call_id = call_id
+        self.analysis = analysis
 
     async def snapshot(self):
         async with async_session_maker() as session:
@@ -61,6 +62,7 @@ class SpeechStore:
                 if added:
                     call.transcript_revision += 1
                     call.analysis_input_revision += 1
+                if added and self.analysis is None:
                     segments = [TranscriptSegment.model_validate(row, from_attributes=True)
                                 for row in await calls.transcript(call.id)]
                     age = extract_explicit_age(segments)
@@ -84,4 +86,6 @@ class SpeechStore:
                     call.revision += 1
                     dispatch.audit(user, "speech.updated", call.id, call_id=call.id,
                                    revision_before=before, revision_after=call.revision)
-                return True
+        if added and self.analysis is not None:
+            self.analysis.schedule(self.dispatcher_id, self.call_id)
+        return True

@@ -62,7 +62,8 @@ async def call_stream(ws: WebSocket, call_id: UUID):
             raise AppError(401, "AUTH_REQUIRED", "Требуется авторизация")
         token = first.access_token
         dispatcher_id = decode_access_token(token)
-        store = SpeechStore(dispatcher_id, call_id)
+        coordinator = getattr(ws.app.state, "analysis_coordinator", None)
+        store = SpeechStore(dispatcher_id, call_id, coordinator) if coordinator is not None else SpeechStore(dispatcher_id, call_id)
         detail = await store.snapshot()
         if call_id in active_calls:
             raise AppError(409, "CALL_ACTIVE", "Вызов уже открыт в другом соединении")

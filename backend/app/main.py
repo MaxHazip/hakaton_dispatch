@@ -12,6 +12,7 @@ from backend.app.api.calls import router as calls_router
 from backend.app.api.stress import router as stress_router
 from backend.app.api.dashboard import router as dashboard_router
 from backend.app.services.dashboard_worker import aggregate_loop
+from backend.app.services.analysis import AnalysisCoordinator
 from backend.app.core.errors import register_error_handlers
 from backend.app.websocket.calls import router as call_stream_router
 from backend.app.websocket.dashboard import router as dashboard_stream_router
@@ -22,7 +23,12 @@ from backend.app.ai.local_speech import LocalWhisperRecognizer, WindowSpeechPort
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     aggregate_task = None
+    coordinator = None
     try:
+        factory = getattr(app.state, "triage_port_factory", None)
+        if factory is not None:
+            coordinator = AnalysisCoordinator(factory())
+            app.state.analysis_coordinator = coordinator
         if settings.ASR_MODEL_PATH is not None:
             recognizer = LocalWhisperRecognizer(settings.ASR_MODEL_PATH)
             app.state.speech_port_factory = lambda: WindowSpeechPort(recognizer, settings.ASR_WINDOW_MS)
@@ -30,6 +36,9 @@ async def lifespan(app: FastAPI):
             aggregate_task = asyncio.create_task(aggregate_loop())
         yield
     finally:
+        if coordinator is not None:
+            await coordinator.close()
+            app.state.analysis_coordinator = None
         if aggregate_task is not None:
             aggregate_task.cancel()
             await asyncio.gather(aggregate_task, return_exceptions=True)

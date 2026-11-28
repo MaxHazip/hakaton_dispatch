@@ -5,6 +5,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.core import database
+from backend.app.api.auth import router as auth_router
+from backend.app.core.errors import register_error_handlers
 
 
 @asynccontextmanager
@@ -16,6 +18,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Hakaton Dispatch", version="0.1.0", lifespan=lifespan)
+register_error_handlers(app)
+app.include_router(auth_router)
 
 
 @app.get("/")

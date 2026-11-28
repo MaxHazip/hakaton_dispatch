@@ -35,9 +35,21 @@ def test_versioned_script_contract():
     with pytest.raises(ValidationError): m.TriageOutput.model_validate(new | {'script_steps': [step, step]})
     with pytest.raises(ValidationError): m.TriageOutput.model_validate(new | {'script_steps': [step | {'order': 2}, step | {'id': 'other'}]})
 
-def test_shared_seven_fact_catalogue():
-    from backend.app.schemas.facts import FACT_FIELDS, valid_fact_value
-    assert len(FACT_FIELDS) == 7
+def test_shared_fact_catalogue():
+    from backend.app.schemas.facts import BASE_FACT_CODES, FACT_FIELDS, valid_fact_value
+    assert BASE_FACT_CODES == {
+        'age', 'chest_pain', 'shortness_of_breath', 'blood_pressure',
+        'dizziness', 'onset_minutes', 'loss_of_consciousness',
+    }
+    optional = {'can_speak_full_sentences', 'regained_consciousness', 'head_impact'}
+    assert set(FACT_FIELDS) == BASE_FACT_CODES | optional
+    for code in optional:
+        assert FACT_FIELDS[code] == (bool, None)
+        assert valid_fact_value(code, True)
+        assert valid_fact_value(code, False)
+        assert not valid_fact_value(code, 'false')
+        assert not valid_fact_value(code, 1)
+        assert not valid_fact_value(code, None)
     assert valid_fact_value('dizziness', True)
     assert valid_fact_value('onset_minutes', 10)
     assert valid_fact_value('loss_of_consciousness', False)

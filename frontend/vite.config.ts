@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
       host: '127.0.0.1',
       port: 5173,
       strictPort: true,
-      fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../contracts/examples', import.meta.url)), fileURLToPath(new URL('../demo/audio', import.meta.url))] },
+      fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../contracts/examples', import.meta.url))] },
       proxy: {
         '/api/v1': { target, changeOrigin: true },
         '/ws/v1': { target, changeOrigin: true, ws: true },

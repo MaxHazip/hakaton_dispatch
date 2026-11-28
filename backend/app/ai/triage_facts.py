@@ -65,7 +65,15 @@ _SYMPTOMS = {code: (re.compile(positive), re.compile(negative)) for code, (posit
 def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[Value]]:
     """Return values backed by literal patterns, including multiple conflicting values."""
     grounded: dict[str, list[Value]] = {}
-    for clause in re.findall(r"[^.!?;\n]+\??", " ".join(text.casefold().replace("ё", "е").split())):
+    normalized = " ".join(text.casefold().replace("ё", "е").split())
+    # A narrowly labelled integer form is accepted without an implicit unit word.
+    # Read the original punctuation so decimals and ranges cannot become integers.
+    for match in re.finditer(r"\bвозраст\s*:?\s*([0-9]{1,3})(?!\d|[.,]\d)(?=\s*(?:[,;.!]|$))", normalized):
+        before = re.split(r"[.!?;,]", normalized[:match.start()])[-1]
+        after = normalized[match.end():]
+        if not _UNCERTAIN.search(before) and not re.search(r"\bне\s*$", before) and not re.match(r"\s*,\s*(?:возможно|не уверен\w*|не знаю|не помню)\b", after):
+            grounded.setdefault("age", []).append(int(match[1]))
+    for clause in re.findall(r"[^.!?;\n]+\??", normalized):
         if clause.endswith("?"):
             continue
         for code, (positive, negative) in _SYMPTOMS.items():

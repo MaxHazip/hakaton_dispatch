@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.models import Call, CallFact, TranscriptSegment, TriageAssessment, TriageDecision
+from backend.app.models import Call, CallCard, CallFact, TranscriptSegment, TriageAssessment, TriageDecision
 
 
 class CallRepository:
@@ -45,3 +45,27 @@ class CallRepository:
     async def decision(self, call_id: UUID):
         return await self.session.scalar(select(TriageDecision).where(TriageDecision.call_id == call_id)
                                          .order_by(TriageDecision.call_revision.desc()).limit(1))
+
+    async def save_fact(self, call_id: UUID, code: str, *, status: str, value, unit: str | None) -> None:
+        row = await self.session.get(CallFact, (call_id, code))
+        if row is None:
+            row = CallFact(call_id=call_id, code=code)
+            self.session.add(row)
+        row.status = status
+        row.value = value
+        row.unit = unit
+        row.source = "dispatcher"
+        # A manually confirmed fact does not inherit unverified AI evidence.
+        row.evidence_segment_ids = []
+        await self.session.flush()
+
+    async def add_decision(self, decision: TriageDecision) -> None:
+        self.session.add(decision)
+        await self.session.flush()
+
+    async def card(self, call_id: UUID) -> CallCard | None:
+        return await self.session.get(CallCard, call_id)
+
+    async def add_card(self, card: CallCard) -> None:
+        self.session.add(card)
+        await self.session.flush()

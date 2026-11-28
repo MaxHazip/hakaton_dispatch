@@ -34,8 +34,8 @@ class DispatchRepository:
             raise
 
     def audit(self, user: User, action: str, target_id: UUID, *, call_id: UUID | None = None,
-              reason: str | None = None, revision_before: int | None = None,
+              reason: str | None = None, fact_code: str | None = None, revision_before: int | None = None,
               revision_after: int | None = None) -> None:
         self.session.add(AuditLog(actor_id=user.id, department_id=user.department_id, action=action,
-                                  target_id=target_id, call_id=call_id, reason=reason,
+                                  target_id=target_id, call_id=call_id, reason=reason, fact_code=fact_code,
                                   revision_before=revision_before, revision_after=revision_after))

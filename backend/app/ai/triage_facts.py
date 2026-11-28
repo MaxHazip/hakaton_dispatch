@@ -90,7 +90,8 @@ def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[V
                 value = _number(match[1])
                 if value is None or _UNCERTAIN.search(before) or re.search(r"\bне\s*$", before):
                     continue
-                if code == "age" and not (not before.strip() or re.search(r"\b(?:мне|ему|ей)\b", before)):
+                if code == "age" and not (not before.strip() or re.search(r"\b(?:мне|ему|ей)\b", before)
+                                           or re.search(r"\b(?:возраста|возраст|в возрасте)\s*$", before)):
                     continue
                 if code == "onset_minutes" and not re.search(r"начал|появил|голов|груд", clause):
                     continue

@@ -1,0 +1,15 @@
+from backend.app.ai.triage_facts import ground_facts
+
+
+def test_explicit_third_person_age_in_synthetic_transcript():
+    assert ground_facts("Учебный участник возраста 23 года.")["age"] == [23]
+    assert ground_facts("Участник в возрасте 30 лет.")["age"] == [30]
+
+
+def test_age_not_inferred_from_unrelated_duration_or_uncertainty():
+    assert "age" not in ground_facts("Документу 23 года.")
+    assert "age" not in ground_facts("Возраст не знаю, возможно 23 года.")
+
+
+def test_ambiguous_decimal_remains_unfilled():
+    assert "blood_pressure" not in ground_facts("Учебное давление 156.23.")

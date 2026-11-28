@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { manualChecklist } from '../src/manualChecklist.ts'
+import { manualChecklist, factEditorValue } from '../src/manualChecklist.ts'
 import { demoJobs, queuePriority } from '../src/demoQueue.ts'
 
 test('empty snapshot shows all seven fields without default values', () => {
@@ -26,4 +26,11 @@ test('checklist distinguishes false, unknown, conflict and manual data', () => {
 test('separate synthetic report queue computes all three non-medical priorities', () => {
   assert.deepEqual(demoJobs.map(job => queuePriority(job.minutes)), ['high', 'normal', 'low'])
   assert.throws(() => queuePriority(-1))
+})
+
+test('manual editor preserves explicit false and leaves unknown values empty', () => {
+  assert.equal(factEditorValue({ status: 'known', value: false }), 'false')
+  assert.equal(factEditorValue({ status: 'known', value: 23 }), '23')
+  assert.equal(factEditorValue({ status: 'unknown', value: null }), '')
+  assert.equal(factEditorValue({ status: 'conflict', value: null }), '')
 })

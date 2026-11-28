@@ -67,12 +67,12 @@ function Transcript({ snapshot, evidence }: { snapshot: CallDetail; evidence: st
   )
 }
 
-function CallScript({ snapshot, archived = false, connected = false }: { snapshot: CallDetail; archived?: boolean; connected?: boolean }) {
+function CallScript({ snapshot, archived = false, connected = false, onEditFact }: { snapshot: CallDetail; archived?: boolean; connected?: boolean; onEditFact?: (code: string) => void }) {
   if (connected) return (
     <section className="panel script-panel">
       <PanelHeading icon={<MessageCircleQuestion size={21} />} title="Учебный список полей" caption="Ручной ввод; порядок не определяет срочность" />
       <ul className="fact-list">
-        {manualChecklist(snapshot.facts).map(item => <li key={item.code}><span>{item.label}</span><strong>{item.status}</strong></li>)}
+        {manualChecklist(snapshot.facts).map(item => <li key={item.code}><span>{item.label}</span><strong>{item.status}</strong>{!archived && snapshot.call.status === 'active' && onEditFact && <button className="evidence-link" type="button" aria-label={`Исправить: ${item.label}`} onClick={() => onEditFact(item.code)}>Изменить</button>}</li>)}
       </ul>
       <p className="analysis-reason">Утверждённый сценарий опроса пока не подключён. Это поля карточки, а не медицинская рекомендация.</p>
     </section>
@@ -107,6 +107,7 @@ function FactList({ snapshot, onEvidence }: { snapshot: CallDetail; onEvidence: 
     <section className="panel">
       <PanelHeading icon={<ClipboardList size={20} />} title="Факты вызова" caption="Проверка по репликам" />
       <ul className="fact-list">
+        {snapshot.facts.length === 0 && <li><span>Пока нет подтверждённых извлечённых данных. Проверьте транскрипцию и заполните поля вручную.</span></li>}
         {snapshot.facts.map((fact) => (
           <li key={fact.code}>
             <span>{factNames[fact.code] ?? fact.code}</span><strong>{formatFact(fact)}</strong>
@@ -208,7 +209,7 @@ function HistoryView({ records, activeId, connected = false }: { records: Archiv
   )
 }
 
-export function Workspace({ snapshot, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false, onRetryAnalysis, retryBusy = false }: {
+export function Workspace({ snapshot, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false, onRetryAnalysis, retryBusy = false, onEditFact }: {
   snapshot: CallDetail
   history: ArchivedCall[]
   reviewed: boolean
@@ -222,6 +223,7 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
   connected?: boolean
   onRetryAnalysis?: () => void
   retryBusy?: boolean
+  onEditFact?: (code: string) => void
 }) {
   const [view, setView] = useState<'call' | 'history'>('call')
   const [evidence, setEvidence] = useState<string | null>(null)
@@ -271,7 +273,7 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
               <FactList snapshot={snapshot} onEvidence={showEvidence} />
             </div>
             <div className="call-column">
-              <CallScript snapshot={snapshot} connected={connected} />
+              <CallScript snapshot={snapshot} connected={connected} onEditFact={onEditFact} />
               <section className="panel urgency-panel">
                 <PanelHeading icon={<Sparkles size={20} />} title="Предварительная срочность" />
                 <div role="status"><ZoneBadge zone="unknown" label="Только ручное решение" /></div>

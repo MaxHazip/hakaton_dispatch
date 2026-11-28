@@ -20,3 +20,9 @@ export function manualChecklist(facts: Fact[]) {
     return { code, label, status, fact }
   })
 }
+
+export function factEditorValue(fact: Fact | undefined): string {
+  if (!fact || fact.status !== 'known' || fact.value == null) return ''
+  if (typeof fact.value === 'object') return `${fact.value.systolic}/${fact.value.diastolic}`
+  return String(fact.value)
+}

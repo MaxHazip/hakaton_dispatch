@@ -7,7 +7,7 @@ import { StressPage } from './Stress'
 import { Workspace } from './Workspace'
 import { SupervisorPage } from './Supervisor'
 import LiveDemo from './LiveDemo'
-import { factNames } from './manualChecklist'
+import { factNames, factEditorValue } from './manualChecklist'
 import { QueueDemo } from './QueueDemo'
 import type { ArchivedCall } from './demo'
 import type { CallCard, CallDetail, CallPage, Dashboard, FactEdit, LoginResponse, PersonalStress, StressHistory, TriageEdit } from './types/contracts'
@@ -41,8 +41,9 @@ function Login({ onLogin }: { onLogin: (session: LoginResponse) => void }) {
   </main>
 }
 
-function FactEditor({ detail, onSave }: { detail: CallDetail; onSave: (code: string, body: FactEdit) => void }) {
-  const [code, setCode] = useState('age'), [value, setValue] = useState(''), [reason, setReason] = useState('')
+function FactEditor({ detail, onSave, initialCode }: { detail: CallDetail; onSave: (code: string, body: FactEdit) => void; initialCode: string }) {
+  const lookup = (code: string) => factEditorValue(detail.facts.find(fact => fact.code === code))
+  const [code, setCode] = useState(initialCode), [value, setValue] = useState(() => lookup(initialCode)), [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const bool = ['dizziness', 'chest_pain', 'shortness_of_breath', 'loss_of_consciousness'].includes(code)
   function submit(event: FormEvent) {
@@ -60,8 +61,8 @@ function FactEditor({ detail, onSave }: { detail: CallDetail; onSave: (code: str
       onSave(code, { expected_revision: detail.revision, status: parsed === null ? 'unknown' : 'known', value: parsed, reason })
     } catch (e) { setError(String(e)) }
   }
-  return <form className="panel decision-form" onSubmit={submit}><h3>Ручное исправление факта</h3>
-    <label>Поле<select value={code} onChange={e => {setCode(e.target.value); setValue('')}}>{Object.entries(factNames).map(([c, label]) => <option key={c} value={c}>{label}</option>)}</select></label>
+  return <form id="fact-editor" className="panel decision-form" onSubmit={submit}><h3>Ручное исправление факта</h3>
+    <label>Поле<select value={code} onChange={e => {setCode(e.target.value); setValue(lookup(e.target.value)); setReason('')}}>{Object.entries(factNames).map(([c, label]) => <option key={c} value={c}>{label}</option>)}</select></label>
     <label>Значение{bool ? <select value={value} onChange={e => setValue(e.target.value)}><option value="">Неизвестно</option><option value="true">Да</option><option value="false">Нет</option></select> : <input value={value} onChange={e => setValue(e.target.value)} placeholder={code === 'blood_pressure' ? 'число/число' : 'Целое число или пусто'} />}</label>
     <label>Причина<input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>
     {error && <p role="alert">{error}</p>}
@@ -75,6 +76,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   const [stress, setStress] = useState<PersonalStress | null>(null), [points, setPoints] = useState<StressHistory['points']>([])
   const [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [override, setOverride] = useState(''), [location, setLocation] = useState(''), [phone, setPhone] = useState('')
+  const [editField, setEditField] = useState({ code: 'age', selection: 0 })
   const shield = useLocation().pathname.endsWith('/shield')
   const queueDemo = useLocation().pathname.endsWith('/demo-queue')
   async function loadHistory() {
@@ -151,15 +153,19 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
     } catch (e) { setError(String(e)) } finally { setBusy(false) }
   }
   const reviewed = detail?.decision != null && detail.decision.reviewed_analysis_revision === detail.analysis_revision
+  function openFactEditor(code: string) {
+    setEditField(previous => ({ code, selection: previous.selection + 1 }))
+    requestAnimationFrame(() => document.getElementById('fact-editor')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+  }
   return <Shell user={session.user} stress={stress?.current ?? undefined} connected onLogout={onLogout}>
     {error && <p className="panel form-error" role="alert">{error}</p>}
     <div hidden={shield || queueDemo}>
       <LiveDemo token={token} detail={detail} setDetail={setDetail} />
-      {detail && <Workspace snapshot={detail} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} />}
+      {detail && <Workspace snapshot={detail} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} onEditFact={openFactEditor} />}
       {!detail && history.length > 0 && <Workspace snapshot={history[0].snapshot} history={history} reviewed={false} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={() => {}} onFinish={() => {}} />}
       {detail?.call.status === 'active' && <>
         <form className="panel decision-form" onSubmit={e => {e.preventDefault(); void update('/contact', { expected_revision: detail.revision, contact: {location: location || null, callback_phone: phone || null} })}}><h3>Контакт</h3><label>Учебный адрес<input value={location} onChange={e => setLocation(e.target.value)} /></label><label>Учебный номер<input value={phone} onChange={e => setPhone(e.target.value)} /></label><button className="button button-secondary" disabled={busy}>Сохранить контакт</button></form>
-        <FactEditor key={detail.call.id} detail={detail} onSave={(code, body) => void update(`/facts/${code}`, body)} />
+        <FactEditor key={`${detail.call.id}:${editField.selection}`} detail={detail} initialCode={editField.code} onSave={(code, body) => void update(`/facts/${code}`, body)} />
         <section className="panel decision-form"><label>Причина ручного завершения<input value={override} maxLength={500} onChange={e => setOverride(e.target.value)} /></label><p>После завершения аудио подтвердите актуальное ручное решение и сохраните карточку.</p></section>
       </>}
     </div>

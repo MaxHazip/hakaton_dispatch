@@ -18,7 +18,8 @@ class Observation(DTO):
 
 
 class SymptomObservation(Observation):
-    code: Literal["chest_pain", "dizziness", "loss_of_consciousness", "shortness_of_breath"]
+    code: Literal["chest_pain", "dizziness", "loss_of_consciousness", "shortness_of_breath",
+                  "can_speak_full_sentences", "regained_consciousness", "head_impact"]
     value: StrictBool
 
 
@@ -47,6 +48,8 @@ EXTRACTION_PROMPT = (
     "value, номер реплики turn и короткую дословную цитату quote. Пропускай неизвестные и неупомянутые сведения. "
     "symptoms: dizziness (головокружение), chest_pain (боль в груди), shortness_of_breath (одышка или трудно дышать), "
     "loss_of_consciousness (потеря сознания). True при наличии симптома, false при явном отрицании этого же симптома. "
+    "Дополнительные поля can_speak_full_sentences, regained_consciousness и head_impact — только явно названное поле "
+    "с ответом да или нет, без выводов из других сведений. "
     "numbers: age (возраст в годах) и onset_minutes (сколько минут назад началось). Записывай числа цифрами. "
     "pressures: blood_pressure как пара systolic и diastolic, только если в цитате сообщены оба числа. "
     "На реплику «Можете мне помочь?» ответ: {\"symptoms\":[],\"numbers\":[],\"pressures\":[]}. "

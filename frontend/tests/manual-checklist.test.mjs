@@ -1,12 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { manualChecklist, factEditorValue } from '../src/manualChecklist.ts'
+import { manualChecklist, factEditorValue, canEditCallFacts } from '../src/manualChecklist.ts'
 import { demoJobs, queuePriority } from '../src/demoQueue.ts'
 
 test('empty snapshot shows all seven fields without default values', () => {
   const rows = manualChecklist([])
   assert.equal(rows.length, 7)
   assert(rows.every(row => row.status === 'Не заполнено' && row.fact === undefined))
+})
+
+test('manual editing is available for active calls only, independently of audio status', () => {
+  assert.equal(canEditCallFacts('active', false, true), true)
+  assert.equal(canEditCallFacts('active', true, true), false)
+  assert.equal(canEditCallFacts('active', false, false), false)
+  assert.equal(canEditCallFacts('completed', false, true), false)
+  assert.equal(canEditCallFacts('cancelled', false, true), false)
+})
+
+test('optional fields can be opened without waiting for AI or a scenario', () => {
+  const optional = ['can_speak_full_sentences', 'regained_consciousness', 'head_impact']
+  assert.deepEqual(manualChecklist([], [], [], true).map(row => row.code).slice(7), optional)
+  assert.equal(manualChecklist([], [], ['head_impact']).length, 8)
+  assert.equal(manualChecklist([{ code: 'head_impact', status: 'known', source: 'dispatcher', value: false }]).length, 8)
 })
 
 test('checklist distinguishes false, unknown, conflict and manual data', () => {

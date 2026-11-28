@@ -9,7 +9,7 @@ import { demoTurns, priorityNames } from './demo'
 import type { ArchivedCall } from './demo'
 import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
 import type { CallDetail, CallSummary, Fact, FactEdit, Priority, TriageEdit } from './types/contracts'
-import { factNames, manualChecklist, factEditorValue, booleanFactCodes } from './manualChecklist'
+import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields } from './manualChecklist'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const callLabels = { active: 'Активный вызов', completed: 'Вызов завершён', cancelled: 'Вызов отменён' }
@@ -67,11 +67,12 @@ function Transcript({ snapshot, evidence }: { snapshot: CallDetail; evidence: st
   )
 }
 
-function InlineFact({ snapshot, code, busy, onSave }: {
+function InlineFact({ snapshot, code, busy, onSave, onOpen }: {
   snapshot: CallDetail
   code: string
   busy: boolean
   onSave: (code: string, body: FactEdit) => Promise<boolean>
+  onOpen: () => void
 }) {
   const fact = snapshot.facts.find(item => item.code === code)
   const [editing, setEditing] = useState(false)
@@ -108,7 +109,7 @@ function InlineFact({ snapshot, code, busy, onSave }: {
     <input aria-label="Причина уточнения" placeholder="Причина (необязательно)" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
     <div className="call-actions"><button type="submit" className="evidence-link" disabled={busy}>Сохранить</button><button type="button" className="text-button" disabled={busy} onClick={() => setEditing(false)}>Отмена</button></div>
     {error && <small role="alert" className="form-error">{error}</small>}
-  </form> : <button className="evidence-link" type="button" disabled={busy} aria-label={`Исправить: ${factNames[code]}`} onClick={() => {setValue(factEditorValue(fact)); setReason(''); setError(''); setEditing(true)}}>Изменить</button>
+  </form> : <button className="evidence-link" type="button" disabled={busy} aria-label={`Исправить: ${factNames[code]}`} onClick={() => {onOpen(); setValue(factEditorValue(fact)); setReason(''); setError(''); setEditing(true)}}>Изменить</button>
 }
 
 function CallScript({ snapshot, archived = false, connected = false, onSaveFact, busy = false }: {
@@ -118,16 +119,20 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
   onSaveFact?: (code: string, body: FactEdit) => Promise<boolean>
   busy?: boolean
 }) {
+  const [showAdditional, setShowAdditional] = useState(false)
+  const editable = canEditCallFacts(snapshot.call.status, archived, !!onSaveFact)
   const hasCurrentScript = snapshot.scenario_id != null && snapshot.scenario_version != null && snapshot.script_steps.length > 0 && snapshot.questions.length > 0 && snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision
   const next = snapshot.questions.find(item => item.status !== 'answered')
   return <>
     {connected && <section className="panel script-panel">
       <PanelHeading icon={<ClipboardList size={21} />} title="Поля вызова" caption="Проверка и уточнение данных" />
+      {!editable && <p className="analysis-reason">{snapshot.call.status === 'cancelled' ? 'Вызов отменён. Поля доступны только для просмотра. Начните новый вызов для ввода данных.' : snapshot.call.status === 'completed' || archived ? 'Карточка сохранена. Поля доступны только для просмотра.' : 'Редактирование недоступно в этом режиме.'}</p>}
+      {editable && <><p className="analysis-reason">Поля можно изменять и после остановки аудио, до сохранения или отмены вызова.</p><button type="button" className="button button-secondary fact-expand" aria-expanded={showAdditional} onClick={() => setShowAdditional(value => !value)}>{showAdditional ? 'Скрыть незаполненные дополнительные поля' : 'Показать дополнительные поля'}</button></>}
       <ul className="fact-list inline-facts">
-        {manualChecklist(snapshot.facts, snapshot.transcript, hasCurrentScript ? snapshot.questions.map(q => q.fact_code) : []).map(item => <li key={item.code}>
+        {manualChecklist(snapshot.facts, snapshot.transcript, hasCurrentScript ? snapshot.questions.map(q => q.fact_code) : [], showAdditional).map(item => <li key={item.code}>
           <span>{item.label}</span>
           <strong>{item.fact?.status === 'known' ? formatFact(item.fact) : item.status}{item.fact?.status === 'known' && <small>{item.status}</small>}{item.ambiguous.map((entry, index) => <small className="ambiguous-quote" key={`${entry.id}-${index}`}>В записи: «{entry.text}»</small>)}</strong>
-          {!archived && snapshot.call.status === 'active' && onSaveFact && <InlineFact key={`${snapshot.call.id}:${item.code}`} snapshot={snapshot} code={item.code} busy={busy} onSave={onSaveFact} />}
+          {editable && onSaveFact && <InlineFact key={`${snapshot.call.id}:${item.code}`} snapshot={snapshot} code={item.code} busy={busy} onSave={onSaveFact} onOpen={() => {if (optionalFields.has(item.code)) setShowAdditional(true)}} />}
         </li>)}
       </ul>
     </section>}
@@ -365,7 +370,7 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
               <FactList snapshot={snapshot} onEvidence={showEvidence} />
             </div>
             <div className="call-column">
-              <CallScript snapshot={snapshot} connected={connected} onSaveFact={onSaveFact} busy={retryBusy} />
+              <CallScript key={snapshot.call.id} snapshot={snapshot} connected={connected} onSaveFact={onSaveFact} busy={retryBusy} />
               <section className="panel urgency-panel">
                 <PanelHeading icon={<Sparkles size={20} />} title="Предварительная срочность" />
                 <div role="status"><ZoneBadge zone={snapshot.suggestion.priority ?? "unknown"} label={snapshot.suggestion.priority ? undefined : "Категория не подтверждена"} /></div>

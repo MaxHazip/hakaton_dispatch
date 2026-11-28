@@ -106,6 +106,24 @@ class LocalTriageTests(IsolatedAsyncioTestCase):
         self.assertNotIn("age", [fact.code for fact in corrected.facts])
         self.assertEqual(next(q for q in corrected.questions if q.fact_code == "age").status, "answered")
 
+    async def test_optional_labelled_fact_is_evidence_bound_and_manual_wins(self):
+        turn = TranscriptSegment(id=uuid4(), speaker="caller", start_ms=0, end_ms=1000,
+                                 text="Удар головой: нет.")
+        data = self.input.model_copy(update={"transcript": [turn]})
+        def invented(_):
+            return Observations.model_validate({"symptoms": [
+                {"turn": 1, "quote": turn.text, "code": "head_impact", "value": True},
+                {"turn": 1, "quote": turn.text, "code": "regained_consciousness", "value": True},
+            ], "numbers": [], "pressures": []})
+        adapter = LocalTriage(self.corpus, vector, invented, extract_only=True)
+        result = await adapter.analyze(data)
+        self.assertEqual([(f.code, f.value, f.evidence_segment_ids) for f in result.facts],
+                         [("head_impact", False, [turn.id])])
+        self.assertIsNone(result.suggestion.priority)
+        data.manual_facts = [Fact(code="head_impact", status="known", value=True, source="dispatcher")]
+        result = await adapter.analyze(data)
+        self.assertFalse(result.facts)
+
     async def test_provider_failure_returns_manual_mode_and_current_revision(self):
         def unavailable(_):
             raise AIUnavailable("test provider down")

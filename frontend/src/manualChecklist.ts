@@ -14,13 +14,13 @@ export const factNames: Record<string, string> = {
   head_impact: 'Удар головой',
 }
 
-const optionalFields = new Set(['can_speak_full_sentences', 'regained_consciousness', 'head_impact'])
+export const optionalFields = new Set(['can_speak_full_sentences', 'regained_consciousness', 'head_impact'])
 export const booleanFactCodes = new Set(Object.keys(factNames).filter(code => !['age', 'blood_pressure', 'onset_minutes'].includes(code)))
 
-export function manualChecklist(facts: Fact[], transcript: TranscriptSegment[] = [], questionCodes: string[] = []) {
+export function manualChecklist(facts: Fact[], transcript: TranscriptSegment[] = [], questionCodes: string[] = [], includeOptional = false) {
   const byCode = new Map(facts.map(fact => [fact.code, fact]))
   const visible = new Set([...questionCodes, ...facts.map(fact => fact.code)])
-  return Object.entries(factNames).filter(([code]) => !optionalFields.has(code) || visible.has(code)).map(([code, label]) => {
+  return Object.entries(factNames).filter(([code]) => includeOptional || !optionalFields.has(code) || visible.has(code)).map(([code, label]) => {
     const fact = byCode.get(code)
     // Preserve ambiguous ASR punctuation verbatim; never turn it into a numeric fact.
     const ambiguous = code === 'blood_pressure' && (!fact || (fact.status === 'unknown' && fact.source !== 'dispatcher'))
@@ -32,6 +32,10 @@ export function manualChecklist(facts: Fact[], transcript: TranscriptSegment[] =
       ? fact.source === 'dispatcher' ? 'Введено вручную' : 'Извлечено, проверьте' : ambiguous.length ? 'Уточните запись' : 'Не заполнено'
     return { code, label, status, fact, ambiguous }
   })
+}
+
+export function canEditCallFacts(status: 'active' | 'completed' | 'cancelled', archived: boolean, hasSave: boolean) {
+  return status === 'active' && !archived && hasSave
 }
 
 export function factEditorValue(fact: Fact | undefined): string {

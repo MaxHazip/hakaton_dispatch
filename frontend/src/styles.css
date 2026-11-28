@@ -1456,6 +1456,7 @@ tbody th {
 
 /* Fact edits remain in the row, not in a separate full-width panel. */
 .inline-facts li { align-items: start; }
+.fact-expand { margin-block: 8px; }
 .inline-facts strong small { display: block; font-size: .75rem; font-weight: 400; }
 .inline-fact-form { display: grid; gap: 6px; min-width: 0; width: 100%; }
 .inline-fact-form input, .inline-fact-form select { width: 100%; min-width: 0; }

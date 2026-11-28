@@ -15,7 +15,7 @@ FACT_FIELDS = {
 }
 
 BASE_FACT_CODES = frozenset(FACT_FIELDS)
-# These are explicit manual observations, not inferred diagnoses.
+# These are explicit observations for review, not inferred diagnoses.
 FACT_FIELDS.update({
     "can_speak_full_sentences": (bool, None),
     "regained_consciousness": (bool, None),

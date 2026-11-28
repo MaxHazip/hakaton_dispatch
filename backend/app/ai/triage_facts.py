@@ -63,6 +63,13 @@ _SYMPTOMS = {
 }
 _SYMPTOMS = {code: (re.compile(positive), re.compile(negative)) for code, (positive, negative) in _SYMPTOMS.items()}
 
+# Explicit labelled answers only. Do not infer these observations from other symptoms.
+_OPTIONAL_LABELS = {
+    "can_speak_full_sentences": "может говорить целыми фразами",
+    "regained_consciousness": "сознание восстановилось",
+    "head_impact": "удар головой",
+}
+
 
 def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[Value]]:
     """Return values backed by literal patterns, including multiple conflicting values."""
@@ -78,6 +85,10 @@ def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[V
     for clause in re.findall(r"[^.!?;\n]+\??", normalized):
         if clause.endswith("?"):
             continue
+        for code, label in _OPTIONAL_LABELS.items():
+            match = re.fullmatch(rf"\s*{label}(?:\s*:\s*|\s+)(да|нет)\s*", clause)
+            if match:
+                grounded.setdefault(code, []).append(match[1] == "да")
         for code, (positive, negative) in _SYMPTOMS.items():
             if _UNCERTAIN.search(clause):
                 continue

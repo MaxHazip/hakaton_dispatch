@@ -128,7 +128,7 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
   const questions = connected && !archived ? unresolvedQuestions(snapshot.questions, snapshot.facts) : snapshot.questions
   const next = questions.find(item => item.status !== 'answered')
   return <>
-    {connected && <section className="panel script-panel">
+    {connected && <section className="panel script-panel call-fields-panel">
       <PanelHeading icon={<ClipboardList size={21} />} title="Поля вызова" caption="Проверка и уточнение данных" />
       {!editable && <p className="analysis-reason">{snapshot.call.status === 'cancelled' ? 'Вызов отменён. Поля доступны только для просмотра. Начните новый вызов для ввода данных.' : snapshot.call.status === 'completed' || archived ? 'Карточка сохранена. Поля доступны только для просмотра.' : 'Редактирование недоступно в этом режиме.'}</p>}
       {editable && <><p className="analysis-reason">Поля можно изменять и после остановки аудио, до сохранения или отмены вызова.</p><button type="button" className="button button-secondary fact-expand" aria-expanded={showAdditional} onClick={() => setShowAdditional(value => !value)}>{showAdditional ? 'Скрыть незаполненные дополнительные поля' : 'Показать дополнительные поля'}</button></>}
@@ -140,7 +140,7 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
         </li>)}
       </ul>
     </section>}
-    <section className="panel script-panel">
+    <section className="panel script-panel call-hints-panel">
       <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Подсказки диспетчеру'} caption={connected ? 'Незаполненные поля учебного шаблона; порядок не определяет срочность' : 'Порядок уточнений'} />
       {connected && !archived && <div className="reply-note"><strong>Фраза для продолжения разговора</strong><p>«Я вас слышу. Записываю сообщённые сведения и уточню недостающие данные.»</p></div>}
       {connected && hasCurrentScript && <p className="analysis-reason" role="status">Актуальный учебный шаблон: {source?.title ?? snapshot.scenario_id}. {source ? `Каталог ${source.protocolVersion}${source.sourceFile ? ` · исходный черновик ${source.sourceFile}` : ' · авторский учебный шаблон'}.` : 'Данные об источнике этой версии отсутствуют.'}</p>}
@@ -167,7 +167,7 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
 
 function FactList({ snapshot, onEvidence }: { snapshot: CallDetail; onEvidence: (id: string) => void }) {
   return (
-    <section className="panel">
+    <section className="panel call-facts-panel">
       <PanelHeading icon={<ClipboardList size={20} />} title="Факты вызова" caption="Проверка по репликам" />
       <ul className="fact-list">
         {snapshot.facts.length === 0 && <li><span>Пока нет подтверждённых извлечённых данных. Проверьте транскрипцию и заполните поля вручную.</span></li>}
@@ -378,12 +378,12 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
               {!connected && <button type="button" className="icon-button" title="Сбросить учебный звонок" aria-label="Сбросить учебный звонок" onClick={onReset}><RotateCcw size={17} /></button>}
             </div>
           </section>
-          <div className="call-grid">
-            <div className="call-column">
+          <div className={`call-grid${connected ? ' call-grid-live' : ''}`}>
+            <div className="call-column call-transcript-column">
               <Transcript snapshot={snapshot} evidence={evidence} />
               <FactList snapshot={snapshot} onEvidence={showEvidence} />
             </div>
-            <div className="call-column">
+            <div className="call-column call-controls-column">
               <CallScript key={snapshot.call.id} snapshot={snapshot} connected={connected} onSaveFact={onSaveFact} busy={retryBusy} />
               <section className="panel urgency-panel">
                 <PanelHeading icon={<Sparkles size={20} />} title="Предварительная срочность" />
@@ -398,10 +398,10 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
                   <button className="text-button" type="button" onClick={onFailAnalysis}>Имитировать сбой ИИ</button>
                 )}
               </section>
-              <DecisionForm key={`${snapshot.call.id}:${snapshot.analysis_input_revision}`} snapshot={snapshot} reviewed={reviewed} onConfirm={onConfirm} connected={connected} manualOverride={manualOverride} onManualOverrideChange={onManualOverrideChange} busy={retryBusy} onFinish={() => {
+              <div className="call-decision-panel"><DecisionForm key={`${snapshot.call.id}:${snapshot.analysis_input_revision}`} snapshot={snapshot} reviewed={reviewed} onConfirm={onConfirm} connected={connected} manualOverride={manualOverride} onManualOverrideChange={onManualOverrideChange} busy={retryBusy} onFinish={() => {
                 onFinish()
                 if (!connected) setView('history')
-              }} />
+              }} /></div>
             </div>
           </div>
         </>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { TrendingUp } from 'lucide-react'
 import { PanelHeading } from './Shell'
+import { chartGeometry } from './chartGeometry'
 
 export interface ShiftChartPoint {
   measuredAt: string
@@ -11,7 +12,7 @@ const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '
 const scoreFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
 
 export function ShiftChart({
-  points,
+  points: input,
   title = 'Нагрузка за смену',
   caption = 'Показатель от 0 до 100',
   showPeaks = false,
@@ -21,6 +22,7 @@ export function ShiftChart({
   caption?: string
   showPeaks?: boolean
 }) {
+  const { points, x, y, path, markers, ticks } = chartGeometry(input)
   const [selection, setSelection] = useState<number | null>(null)
   const peak = points.reduce<number | null>((best, { score }, index) => {
     if (score === null) return best
@@ -32,20 +34,10 @@ export function ShiftChart({
         const before = points[index - 1]?.score
         const after = points[index + 1]?.score
         return score !== null && before != null && after != null && score > before && score > after
-      })
+      }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).slice(0, 5)
     : []
   const selected = Math.min(selection ?? points.length - 1, points.length - 1)
   const active = points[selected]
-  const x = (index: number) =>
-    points.length === 1 ? 316 : 36 + (index * 560) / Math.max(1, points.length - 1)
-  const y = (score: number) => 164 - score * 1.48
-  const path = points
-    .map(({ score }, index) => {
-      if (score === null) return ''
-      const command = index > 0 && points[index - 1].score !== null ? 'L' : 'M'
-      return `${command}${x(index)} ${y(score)}`
-    })
-    .join(' ')
 
   function time(point: ShiftChartPoint) {
     return timeFormat.format(new Date(point.measuredAt))
@@ -72,7 +64,7 @@ export function ShiftChart({
           </div>
           <svg
             className="shift-chart"
-            viewBox="0 0 612 182"
+            viewBox="0 0 612 200"
             role="img"
             aria-label="График изменения нагрузки. Выберите измерение под графиком."
           >
@@ -85,32 +77,21 @@ export function ShiftChart({
               </g>
             ))}
             <path d={path} className="trend-line" />
+            {ticks.map((tick, index) => <text key={index} x={tick.x} y="190" textAnchor={ticks.length === 1 ? 'middle' : index === 0 ? 'start' : index === ticks.length - 1 ? 'end' : 'middle'}>{timeFormat.format(new Date(tick.at))}</text>)}
             {points.map(
               (point, index) =>
-                point.score !== null && (
+                point.score !== null && (markers.includes(index) || index === selected || index === peak) && (
                   <circle
-                    key={point.measuredAt}
+                    key={`${point.measuredAt}:${index}`}
                     cx={x(index)}
                     cy={y(point.score)}
-                    r={index === selected ? 6 : 4}
+                    r={index === selected ? 5 : index === peak ? 4 : 1.8}
                     className={index === peak || peaks.includes(point) ? 'peak-dot' : 'trend-dot'}
                   />
                 ),
             )}
           </svg>
-          <div className="trend-times" aria-label="Измерения по времени">
-            {points.map((point, index) => (
-              <button
-                key={point.measuredAt}
-                type="button"
-                aria-pressed={index === selected}
-                onClick={() => setSelection(index)}
-                title={scoreLabel(point.score)}
-              >
-                {time(point)}
-              </button>
-            ))}
-          </div>
+          <label className="trend-selector">Измерение {selected + 1} из {points.length}<input aria-label="Выбрать измерение" type="range" min={0} max={points.length - 1} value={selected} onChange={event => setSelection(Number(event.target.value))} /></label>
           {showPeaks && (
             <div className="trend-peaks">
               <h3>Пиковые нагрузки</h3>

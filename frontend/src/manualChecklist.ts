@@ -23,10 +23,13 @@ export function manualChecklist(facts: Fact[], transcript: TranscriptSegment[] =
   return Object.entries(factNames).filter(([code]) => includeOptional || !optionalFields.has(code) || visible.has(code)).map(([code, label]) => {
     const fact = byCode.get(code)
     // Preserve ambiguous ASR punctuation verbatim; never turn it into a numeric fact.
-    const ambiguous = code === 'blood_pressure' && (!fact || (fact.status === 'unknown' && fact.source !== 'dispatcher'))
+    const ambiguous = (code === 'blood_pressure' || code === 'age') && (!fact || (fact.status === 'unknown' && fact.source !== 'dispatcher'))
       ? transcript.flatMap(segment => {
         if (segment.speaker !== 'caller') return []
-        return Array.from(segment.text.matchAll(/(?:^|[^\p{L}\p{N}])(?<quote>давление\s*:?\s*\d{1,3}(?:[.,]\d{1,3}(?!\d|[.,]\d)|(?!\d)(?=\s*(?:$|[,;.!?](?!\d)))))/giu), match => ({ id: segment.id, text: match.groups!.quote }))
+        const pattern = code === 'age'
+          ? /(?:^|[^\p{L}\p{N}])(?<quote>возраст\s*:?\s*\d{1,3}\s*[-–]?е\s+годы)(?![\p{L}\p{N}])/giu
+          : /(?:^|[^\p{L}\p{N}])(?<quote>(?:давление\s*:?\s*\d{1,3}(?:[.,]\d{1,3}(?!\d|[.,]\d)|(?!\d)(?=\s*(?:$|[,;.!?](?!\d))))|доверение\s*:?\s*\d{1,3}\s+на\s+\d{1,3}(?!\d)))/giu
+        return Array.from(segment.text.matchAll(pattern), match => ({ id: segment.id, text: match.groups!.quote }))
       }) : []
     const status = fact?.status === 'conflict' ? 'Противоречие' : fact?.status === 'known'
       ? fact.source === 'dispatcher' ? 'Введено вручную' : 'Извлечено, проверьте' : ambiguous.length ? 'Уточните запись' : 'Не заполнено'

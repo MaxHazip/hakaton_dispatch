@@ -92,10 +92,12 @@ class _Channel:
 class FasterWhisperSpeech:
     """Share a loaded model across calls served by this adapter instance."""
 
-    def __init__(self, model: str, *, device: str, compute_type: str):
+    def __init__(self, model: str, *, device: str, compute_type: str, beam_size: int = 5, hotwords: str | None = None):
         self._model_name_or_path = model
         self._device = device
         self._compute_type = compute_type
+        self._beam_size = beam_size
+        self._hotwords = hotwords
         self._model = None
         self._model_lock = Lock()
         self._operations = asyncio.Lock()
@@ -191,8 +193,9 @@ class FasterWhisperSpeech:
                 import numpy as np
 
                 audio = np.frombuffer(window.pcm, dtype="<i2").astype(np.float32) / 32768
+                options = {"hotwords": self._hotwords} if self._hotwords else {}
                 recognized, _ = self._model.transcribe(
-                    audio, language="ru", condition_on_previous_text=False
+                    audio, language="ru", condition_on_previous_text=False, beam_size=self._beam_size, **options
                 )
                 segments = []
                 next_start = window.start_ms

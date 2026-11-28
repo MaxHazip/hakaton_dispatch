@@ -63,7 +63,8 @@ async def lifespan(app: FastAPI):
             if not settings.ASR_MODEL_PATH.is_dir():
                 logger.warning("Local ASR model directory does not exist")
             else:
-                speech = FasterWhisperSpeech(str(settings.ASR_MODEL_PATH.resolve()), device=settings.ASR_DEVICE, compute_type=settings.ASR_COMPUTE_TYPE)
+                speech = FasterWhisperSpeech(str(settings.ASR_MODEL_PATH.resolve()), device=settings.ASR_DEVICE, compute_type=settings.ASR_COMPUTE_TYPE,
+                    beam_size=settings.ASR_BEAM_SIZE, hotwords=settings.ASR_HOTWORDS)
                 app.state.speech_port_factory = lambda: speech
                 configured_speech = True
         if settings.DASHBOARD_AGGREGATION_ENABLED:

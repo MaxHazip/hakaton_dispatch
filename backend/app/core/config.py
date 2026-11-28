@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     ASR_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=120)
     ASR_DEVICE: str = "cpu"
     ASR_COMPUTE_TYPE: str = "int8"
+    ASR_BEAM_SIZE: int = Field(default=5, ge=1, le=10)
+    ASR_HOTWORDS: str | None = Field(default=None, max_length=500)
     AI_E5_MODEL_PATH: Path | None = None
     AI_OLLAMA_URL: str = "http://127.0.0.1:11434"
     AI_OLLAMA_MODEL: str = "qwen3:4b"

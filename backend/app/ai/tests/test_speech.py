@@ -71,6 +71,23 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(segment.confidence)
         self.assertEqual(await self.speech.flush(self.call_id), [])
 
+    async def test_configured_decoder_options_are_forwarded(self):
+        options = []
+        class InspectModel(KnownSpeechModel):
+            def transcribe(self, audio, **kwargs):
+                options.append(kwargs)
+                return super().transcribe(audio, **kwargs)
+
+        self.provider.WhisperModel = InspectModel
+        self.speech = FasterWhisperSpeech("test-model", device="cpu", compute_type="int8", beam_size=7, hotwords="возраст давление")
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+        await self.speech.push(chunk(self.call_id, "caller", 0, 0, 500, voiced=True))
+        await self.speech.flush(self.call_id)
+        self.assertEqual(options[0]["beam_size"], 7)
+        self.assertEqual(options[0]["hotwords"], "возраст давление")
+        self.assertFalse(options[0]["condition_on_previous_text"])
+
     async def test_resending_audio_does_not_repeat_a_final_segment(self):
         await self.speech.open(self.call_id)
         self.addAsyncCleanup(self.speech.close, self.call_id)

@@ -76,6 +76,16 @@ test('single pressure number stays a raw quote instead of a guessed pair', () =>
   assert.equal(row('Давление 1234.').ambiguous.length, 0)
 })
 
+test('recognition ambiguity is exposed verbatim without setting age or pressure', () => {
+  const rows = manualChecklist([], [{ id: 'report', speaker: 'caller', text: 'Возраст 20-е годы, доверение 156 на 70.' }])
+  for (const [code, text] of [['age', 'Возраст 20-е годы'], ['blood_pressure', 'доверение 156 на 70']]) {
+    const row = rows.find(item => item.code === code)
+    assert.equal(row.status, 'Уточните запись')
+    assert.equal(row.fact, undefined)
+    assert.deepEqual(row.ambiguous, [{ id: 'report', text }])
+  }
+})
+
 test('known facts and answered questions are not offered again', () => {
   const questions = [
     { id: 'age', fact_code: 'age', status: 'unanswered' },

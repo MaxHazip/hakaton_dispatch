@@ -196,4 +196,20 @@ def test_store_rechecks_revision_and_preserves_manual_fact(analysis, monkeypatch
         assert len(session.added) == 1 and session.added[0].priority is None
         assert call.analyzed_input_revision == 2 and call.revision == 4
         assert not await store.apply(dispatcher, data, facts)
+
+        # A failed analysis must not delete previously extracted facts.
+        call.analysis_input_revision = 3
+        data = data.model_copy(update={"input_revision": 3})
+
+        session.deleted.clear()
+        session.added.clear()
+
+        assert await store.apply(dispatcher, data, None)
+
+        assert session.deleted == []
+        assert manual.value == 42
+        assert call.analyzed_input_revision == 3
+        assert len(session.added) == 1
+        assert session.added[0].status == "unavailable"
+
     asyncio.run(scenario())

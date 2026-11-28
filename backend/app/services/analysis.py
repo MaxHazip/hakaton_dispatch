@@ -67,9 +67,10 @@ class AnalysisStore:
                 current = (await session.scalars(select(CallFact).where(CallFact.call_id == call.id))).all()
                 by_code = {row.code: row for row in current}
                 incoming = {fact.code: fact for fact in facts or []}
-                for row in current:
-                    if row.source == "ai" and row.code not in incoming:
-                        await session.delete(row)
+                if facts is not None:
+                    for row in current:
+                        if row.source == "ai" and row.code not in incoming:
+                            await session.delete(row)                
                 for code, fact in incoming.items():
                     row = by_code.get(code)
                     if row is not None and row.source == "dispatcher":

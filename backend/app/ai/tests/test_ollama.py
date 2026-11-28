@@ -60,3 +60,31 @@ def test_ollama_rejects_markdown_wrapping(ollama):
     extract, _ = ollama
     with pytest.raises(AIUnavailable):
         extract('```json\n{"symptoms":[],"numbers":[],"pressures":[]}\n```')
+
+def test_ollama_rejects_truncated_generation(ollama):
+    _, connection = ollama
+
+    response = (
+        connection.getresponse
+        .return_value.__enter__.return_value
+    )
+
+    response.read.return_value = json.dumps({
+        "done": True,
+        "done_reason": "length",
+        "message": {
+            "content": json.dumps({
+                "symptoms": [],
+                "numbers": [],
+                "pressures": [],
+            }),
+        },
+    }).encode()
+
+    adapter = LocalOllama(
+        "http://127.0.0.1:11434",
+        "qwen2.5:3b-instruct",
+    )
+
+    with pytest.raises(AIUnavailable):
+        adapter.extract([])

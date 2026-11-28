@@ -8,16 +8,17 @@ from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from threading import Lock
 from uuid import UUID, uuid5
-
+import logging
+import time
 from backend.app.ai.acoustics import BYTES_PER_MS, VOICE_RMS, DispatcherAcoustics
 from backend.app.ai.ports import AIUnavailable
 from backend.app.schemas.models import AudioChunk, Speaker, SpeechBatch, TranscriptSegment
-
+logger = logging.getLogger(__name__)
 _FRAME_MS = 20
-_END_SILENCE_MS = 700
+_END_SILENCE_MS = 450
 _LEADING_AUDIO_BYTES = 160 * BYTES_PER_MS
 _TRAILING_AUDIO_MS = 160
-_MAX_WINDOW_MS = 15_000
+_MAX_WINDOW_MS = 3000
 
 
 def _is_voiced(pcm: bytes) -> bool:
@@ -100,10 +101,13 @@ class FasterWhisperSpeech:
         self._model_lock = Lock()
         self._operations = asyncio.Lock()
         self._calls: dict[UUID, dict[Speaker, _Channel]] = {}
+        self._gpu_warmed_up = False
 
     async def warmup(self) -> None:
-        """Load the model once, outside the event loop."""
         await asyncio.to_thread(self._load_model)
+
+        if self._device == "cuda":
+            await asyncio.to_thread(self._warmup_inference)
 
     def _load_model(self) -> None:
         with self._model_lock:
@@ -116,7 +120,28 @@ class FasterWhisperSpeech:
                     )
                 except Exception as exc:
                     raise AIUnavailable("Unable to load the Faster Whisper model") from exc
+    def _warmup_inference(self) -> None:
+        with self._model_lock:
+            if self._gpu_warmed_up:
+                return
 
+        import numpy as np
+
+        audio = np.zeros(16000, dtype=np.float32)
+
+        segments, _ = self._model.transcribe(
+            audio,
+            language="ru",
+            beam_size=1,
+            temperature=0.0,
+            vad_filter=False,
+            condition_on_previous_text=False,
+        )
+
+        list(segments)
+
+        self._gpu_warmed_up = True            
+    
     async def open(self, call_id: UUID) -> None:
         async with self._operations:
             if call_id in self._calls:
@@ -186,13 +211,37 @@ class FasterWhisperSpeech:
         return [SpeechBatch(call_id=call_id, final_segments=segments)] if segments else []
 
     def _transcribe(self, call_id: UUID, speaker: Speaker, window: _Window) -> list[TranscriptSegment]:
+        started = time.perf_counter()
         with self._model_lock:
             try:
                 import numpy as np
 
                 audio = np.frombuffer(window.pcm, dtype="<i2").astype(np.float32) / 32768
                 recognized, _ = self._model.transcribe(
-                    audio, language="ru", condition_on_previous_text=False
+                    audio,
+                    language="ru",
+                    task="transcribe",
+
+                    beam_size=1,
+                    best_of=1,
+                    temperature=0.0,
+
+                    condition_on_previous_text=False,
+
+                    repetition_penalty=1.15,
+                    no_repeat_ngram_size=3,
+
+                    vad_filter=True,
+                    vad_parameters={
+                        "threshold": 0.5,
+                        "min_speech_duration_ms": 100,
+                        "min_silence_duration_ms": 300,
+                        "speech_pad_ms": 160,
+                    },
+
+                    no_speech_threshold=0.6,
+                    log_prob_threshold=-1.0,
+                    compression_ratio_threshold=2.4,
                 )
                 segments = []
                 next_start = window.start_ms
@@ -212,6 +261,23 @@ class FasterWhisperSpeech:
                             )
                         )
                         next_start = end_ms
+                        elapsed = time.perf_counter() - started
+
+                        audio_duration = (
+                            window.end_ms - window.start_ms
+                        ) / 1000
+
+                        logger.info(
+                            "ASR speaker=%s device=%s "
+                            "audio=%.2fs processing=%.3fs "
+                            "rtf=%.3f segments=%d",
+                            speaker,
+                            self._device,
+                            audio_duration,
+                            elapsed,
+                            elapsed / max(audio_duration, 0.001),
+                            len(segments),
+                        )
                 return segments
             except Exception as exc:
                 raise AIUnavailable("Faster Whisper transcription failed") from exc

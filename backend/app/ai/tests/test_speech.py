@@ -135,20 +135,69 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
         await self.speech.open(self.call_id)
         self.addAsyncCleanup(self.speech.close, self.call_id)
 
-        start_ms = 0
-        for seq, duration_ms in enumerate([1000] * 10 + [999] * 5):
-            frame = chunk(self.call_id, "caller", seq, start_ms, duration_ms, voiced=True)
-            self.assertEqual(await self.speech.push(frame), [])
-            start_ms += duration_ms
+        segments = []
 
-        batch, = await self.speech.push(chunk(self.call_id, "caller", 15, 14995, 1000, voiced=True))
-        first, = batch.final_segments
-        remaining, = await self.speech.flush(self.call_id)
-        second, = remaining.final_segments
+        # Передаём 10 секунд непрерывной речи.
+        for seq in range(10):
+            frame = chunk(
+                self.call_id,
+                "caller",
+                seq,
+                seq * 1000,
+                1000,
+                voiced=True,
+            )
 
-        self.assertEqual((first.start_ms, first.end_ms), (0, 15000))
-        self.assertEqual((second.start_ms, second.end_ms), (15000, 15995))
-        self.assertNotEqual(first.id, second.id)
+            batches = await self.speech.push(frame)
+
+            if seq in (2, 5, 8):
+                self.assertEqual(len(batches), 1)
+                self.assertEqual(
+                    len(batches[0].final_segments), 1
+                )
+            else:
+                self.assertEqual(batches, [])
+
+            for batch in batches:
+                segments.extend(batch.final_segments)
+
+        # Проверяем реплики, полученные до завершения звонка.
+        self.assertEqual(
+            [(s.start_ms, s.end_ms) for s in segments],
+            [
+                (0, 3000),
+                (3000, 6000),
+                (6000, 9000),
+            ],
+        )
+
+        # Обрабатываем оставшуюся секунду речи.
+        remaining = await self.speech.flush(self.call_id)
+
+        self.assertEqual(len(remaining), 1)
+        segments.extend(remaining[0].final_segments)
+
+        self.assertEqual(
+            [(s.start_ms, s.end_ms) for s in segments],
+            [
+                (0, 3000),
+                (3000, 6000),
+                (6000, 9000),
+                (9000, 10000),
+            ],
+        )
+
+        # Проверяем отсутствие дубликатов.
+        self.assertEqual(
+            len({s.id for s in segments}),
+            len(segments),
+        )
+
+        # Повторное завершение не должно создавать реплики.
+        self.assertEqual(
+            await self.speech.flush(self.call_id),
+            [],
+        )
 
     async def test_flush_preserves_roles_and_ids_when_the_same_call_is_replayed(self):
         dispatcher = chunk(self.call_id, "dispatcher", 0, 200, 400, voiced=True)

@@ -52,9 +52,27 @@ async def lifespan(app: FastAPI):
             if not settings.ASR_MODEL_PATH.is_dir():
                 logger.warning("Local ASR model directory does not exist")
             else:
-                speech = FasterWhisperSpeech(str(settings.ASR_MODEL_PATH.resolve()), device=settings.ASR_DEVICE, compute_type=settings.ASR_COMPUTE_TYPE)
-                app.state.speech_port_factory = lambda: speech
-                configured_speech = True
+                speech = FasterWhisperSpeech(
+                    str(settings.ASR_MODEL_PATH.resolve()),
+                    device=settings.ASR_DEVICE,
+                    compute_type=settings.ASR_COMPUTE_TYPE,
+                )
+
+                try:
+                    logger.info("Loading Whisper model...")
+
+                    await speech.warmup()
+
+                    app.state.speech_port_factory = lambda: speech
+                    configured_speech = True
+
+                    logger.info("Whisper model is ready")
+
+                except Exception as exc:
+                    logger.warning(
+                        "Whisper warmup failed: %s",
+                        type(exc).__name__,
+                    )
         if settings.DASHBOARD_AGGREGATION_ENABLED:
             aggregate_task = asyncio.create_task(aggregate_loop())
         stress_factory = getattr(app.state, "stress_port_factory", None)

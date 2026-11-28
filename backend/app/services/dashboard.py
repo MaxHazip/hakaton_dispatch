@@ -46,6 +46,14 @@ class DashboardService:
                 history=[DepartmentPoint.model_validate(row, from_attributes=True) for row in rows],
                 alerts=[Alert.model_validate(row, from_attributes=True) for row in await self.repo.alerts(department.id)])
 
+    async def demo_roster(self, user_id: UUID):
+        from backend.app.services.demo_roster import DEMO_DEPARTMENT, DEMO_SUPERVISOR, load_demo_roster
+
+        async with self.supervisor(user_id) as (user, department):
+            if department.name != DEMO_DEPARTMENT or user.login != DEMO_SUPERVISOR:
+                return None
+            return await load_demo_roster(self.session, department.id)
+
     async def alerts(self, user_id: UUID) -> AlertPage:
         async with self.supervisor(user_id) as (_, department):
             return AlertPage(items=[Alert.model_validate(row, from_attributes=True) for row in await self.repo.alerts(department.id)])

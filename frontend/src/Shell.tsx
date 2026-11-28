@@ -55,7 +55,6 @@ export function Shell({ user, stress, onLogout, children, connected = false }: {
               <>
                 <NavLink to="/dispatcher" end><PhoneCall size={17} /><span>Рабочее место</span></NavLink>
                 <NavLink to="/dispatcher/shield"><HeartPulse size={17} /><span>Эмоциональный щит</span></NavLink>
-                {connected && <NavLink to="/dispatcher/demo-queue"><Activity size={17} /><span>Тест приоритета</span></NavLink>}
               </>
             )}
           </div>

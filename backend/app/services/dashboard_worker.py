@@ -7,13 +7,14 @@ from sqlalchemy import select
 from backend.app.core.database import async_session_maker
 from backend.app.models import Department
 from backend.app.services.dashboard import DashboardService
+from backend.app.services.demo_roster import DEMO_DEPARTMENT
 
 logger = logging.getLogger(__name__)
 
 
 async def aggregate_once():
     async with async_session_maker() as session:
-        ids = (await session.scalars(select(Department.id))).all()
+        ids = (await session.scalars(select(Department.id).where(Department.name != DEMO_DEPARTMENT))).all()
     now = datetime.now(UTC)
     for department_id in ids:
         async with async_session_maker() as session:

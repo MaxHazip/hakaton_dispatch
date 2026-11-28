@@ -6,9 +6,9 @@ import { Shell } from './Shell'
 import { StressPage } from './Stress'
 import { Workspace } from './Workspace'
 import { SupervisorPage } from './Supervisor'
+import type { DemoRoster } from './demoRoster'
 import LiveDemo from './LiveDemo'
 import { factNames, factEditorValue } from './manualChecklist'
-import { QueueDemo } from './QueueDemo'
 import type { ArchivedCall } from './demo'
 import type { CallCard, CallDetail, CallPage, Dashboard, FactEdit, LoginResponse, PersonalStress, StressHistory, TriageEdit } from './types/contracts'
 
@@ -78,7 +78,6 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   const [override, setOverride] = useState(''), [location, setLocation] = useState(''), [phone, setPhone] = useState('')
   const [editField, setEditField] = useState({ code: 'age', selection: 0 })
   const shield = useLocation().pathname.endsWith('/shield')
-  const queueDemo = useLocation().pathname.endsWith('/demo-queue')
   async function loadHistory() {
     const page = await api<CallPage>('/calls?status=completed&limit=20', token)
     const records = await Promise.all(page.items.map(async call => ({ snapshot: await api<CallDetail>(`/calls/${call.id}`, token), card: await api<CallCard>(`/calls/${call.id}/card`, token) })))
@@ -159,7 +158,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   }
   return <Shell user={session.user} stress={stress?.current ?? undefined} connected onLogout={onLogout}>
     {error && <p className="panel form-error" role="alert">{error}</p>}
-    <div hidden={shield || queueDemo}>
+    <div hidden={shield}>
       <LiveDemo token={token} detail={detail} setDetail={setDetail} />
       {detail && <Workspace snapshot={detail} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} onEditFact={openFactEditor} />}
       {!detail && history.length > 0 && <Workspace snapshot={history[0].snapshot} history={history} reviewed={false} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={() => {}} onFinish={() => {}} />}
@@ -170,17 +169,22 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
       </>}
     </div>
     {shield && <StressPage index={0} onNext={() => {}} livePoints={points} />}
-    {queueDemo && <QueueDemo />}
   </Shell>
 }
 
 function Supervisor({ session, onLogout }: { session: LoginResponse; onLogout: () => void }) {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null), [error, setError] = useState('')
+  const [roster, setRoster] = useState<DemoRoster | null>(null)
   const token = session.access_token
-  async function refresh() { try { setDashboard(await api<Dashboard>('/dashboard/summary', token)); setError('') } catch (e) { setError(String(e)) } }
+  async function refresh() {
+    try {
+      const [next, demo] = await Promise.all([api<Dashboard>('/dashboard/summary', token), api<DemoRoster | null>('/dashboard/demo-roster', token)])
+      setDashboard(next); setRoster(demo); setError('')
+    } catch (e) { setError(String(e)) }
+  }
   useEffect(() => { void refresh(); const timer = setInterval(() => void refresh(), 5000); return () => clearInterval(timer) }, [token])
   async function acknowledge(id: string) { try { await api(`/alerts/${id}/ack`, token, 'POST'); await refresh() } catch (e) { setError(String(e)) } }
-  return <Shell user={session.user} onLogout={onLogout} connected>{error && <p role="alert">{error}</p>}{dashboard ? <SupervisorPage liveDashboard={dashboard} onAcknowledge={id => void acknowledge(id)} /> : <p>Загрузка агрегатов…</p>}</Shell>
+  return <Shell user={session.user} onLogout={onLogout} connected>{error && <p role="alert">{error}</p>}{dashboard ? <SupervisorPage liveDashboard={dashboard} liveRoster={roster} onAcknowledge={id => void acknowledge(id)} /> : <p>Загрузка агрегатов…</p>}</Shell>
 }
 
 export function App() {

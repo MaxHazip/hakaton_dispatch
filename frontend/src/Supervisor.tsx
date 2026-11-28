@@ -4,6 +4,7 @@ import { PageHeader, PanelHeading, ZoneBadge, zoneNames } from './Shell'
 import { demoDepartments, demoRoster } from './stressDemo'
 import { ShiftChart } from './ShiftChart'
 import { departmentTrend } from './departmentTrend'
+import type { DemoRoster } from './demoRoster'
 import type { Dashboard, DepartmentSummary, Zone } from './types/contracts'
 
 const zoneKeys = {
@@ -15,12 +16,13 @@ const zoneKeys = {
 const zones = Object.keys(zoneKeys) as Zone[]
 const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' })
 
-export function SupervisorPage({ liveDashboard, onAcknowledge }: { liveDashboard?: Dashboard; onAcknowledge?: (id: string) => void } = {}) {
+export function SupervisorPage({ liveDashboard, liveRoster, onAcknowledge }: { liveDashboard?: Dashboard; liveRoster?: DemoRoster | null; onAcknowledge?: (id: string) => void } = {}) {
   const [department, setDepartment] = useState('all')
   const [acknowledged, setAcknowledged] = useState<string[]>([])
-  const departments = liveDashboard ? [{ name: 'Моё подразделение', dashboard: liveDashboard }] : demoDepartments
+  const departments = liveDashboard ? [{ name: liveRoster?.department_name ?? 'Моё подразделение', dashboard: liveDashboard }] : demoDepartments
   const selected = departments.filter(({ dashboard }) => department === 'all' || dashboard.summary.department_id === department)
-  const dispatchers = liveDashboard ? [] : demoRoster.filter(({ departmentId }) => department === 'all' || departmentId === department)
+  const roster = liveDashboard ? (liveRoster?.items ?? []).map(item => ({ name: item.name, seat: item.seat, score: item.score, zone: item.zone, departmentName: liveRoster!.department_name, departmentId: liveDashboard.summary.department_id })) : demoRoster
+  const dispatchers = roster.filter(({ departmentId }) => department === 'all' || departmentId === department)
   const summaries = selected.map(({ dashboard }) => dashboard.summary)
   const visible = summaries.filter((item) => !item.suppressed)
   const total = summaries.reduce((sum, item) => sum + item.active_dispatchers, 0)
@@ -97,9 +99,9 @@ export function SupervisorPage({ liveDashboard, onAcknowledge }: { liveDashboard
           </table>
         </div>
       </section>
-      {!liveDashboard && (
+      {(!liveDashboard || liveRoster) && (
       <section className="panel">
-        <PanelHeading icon={<Users size={21} />} title="Диспетчеры на смене" caption="Учебные профили и синтетические показатели" />
+        <PanelHeading icon={<Users size={21} />} title="Диспетчеры на смене" caption={liveRoster ? `Синтетическая история из БД · ${timeFormat.format(new Date(liveRoster.measured_at))}` : "Учебные профили и синтетические показатели"} />
         <ul className="dispatcher-grid" aria-label="Учебный список диспетчеров на смене">
           {dispatchers.map(({ departmentName, name, seat, score, zone }) => (
             <li key={seat} className={`dispatcher-card zone-${zone}`}>
@@ -128,7 +130,7 @@ export function SupervisorPage({ liveDashboard, onAcknowledge }: { liveDashboard
         </ul>
       </section>
       )}
-      {liveDashboard && <section className="panel"><PanelHeading icon={<Users size={21} />} title="Диспетчеры на смене" caption="Данные подразделения" /><p className="empty-message">На смене: {total}. Индивидуальные индексы доступны только самим сотрудникам; руководитель видит агрегаты.</p></section>}
+      {liveDashboard && !liveRoster && <section className="panel"><PanelHeading icon={<Users size={21} />} title="Диспетчеры на смене" caption="Данные подразделения" /><p className="empty-message">На смене: {total}. Индивидуальные индексы доступны только самим сотрудникам; руководитель видит агрегаты.</p></section>}
     </>
   )
 }

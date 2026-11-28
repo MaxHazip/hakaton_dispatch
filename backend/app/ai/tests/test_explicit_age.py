@@ -21,3 +21,10 @@ def test_labelled_age_without_unit():
     assert ground_facts("Возраст: 30.")["age"] == [30]
     for text in ("Возраст 23.5", "Возраст 23,5", "Возраст 23-25", "Возраст 23?", "Не возраст 23.", "Возможно возраст 23.", "Возраст 23, не уверен."):
         assert "age" not in ground_facts(text), text
+
+
+def test_patient_age_phrasings_and_unrelated_durations():
+    for phrase in ("Тут человек 23 года, давление 150 на 30.", "Человеку 23 года.", "Пациенту 23 года.", "Возраст пациента: 23 года.", "Тут человеку плохо возраст 23 года."):
+        assert ground_facts(phrase)["age"] == [23], phrase
+    for phrase in ("Ему 23 года назад сделали операцию.", "Документу 23 года.", "Возможно, ему 23 года.", "Возраст 23 года, не уверен.", "Мне сказали, работа длится 23 года."):
+        assert "age" not in ground_facts(phrase), phrase

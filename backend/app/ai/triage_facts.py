@@ -23,6 +23,8 @@ _NUMBER_WORDS = {**_UNITS, **_TENS, **_HUNDREDS, "одна": 1, "две": 2, "д
 _WORD = "(?:" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")\b"
 _NUMBER = rf"(?<!\w)(?:[0-9]{{1,4}}\b|{_WORD}(?:\s+{_WORD}){{0,2}})"
 _AGE = re.compile(rf"({_NUMBER})\s+(?:лет|год(?:а)?)\b")
+_AGE_CONTEXT = re.compile(r"\b(?:мне|ему|ей|человек[у]?|пациент[у]?|пострадавш(?:ий|ему|ая|ей)|мужчин[ае]|женщин[ае]|ребен(?:ок|ку)|возраста|возраст(?:\s+(?:пациента|человека))?|в возрасте)\s*[:—–-]?\s*$")
+_AGE_QUALIFIER = re.compile(r"\b(?:возможно|наверное|примерно|около|не уверен\w*|не знаю|не помню)\s*,\s*$")
 _ONSET_AGO = re.compile(rf"({_NUMBER})\s+минут(?:ы|у)?\s+назад\b")
 _ONSET_INVERTED = re.compile(rf"\bминут\s+({_NUMBER})\s+назад\b")
 _ONSET_DURATION = re.compile(rf"\bпоследние\s+({_NUMBER})\s+минут(?:ы|у)?\b")
@@ -98,9 +100,15 @@ def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[V
                 value = _number(match[1])
                 if value is None or _UNCERTAIN.search(before) or re.search(r"\bне\s*$", before):
                     continue
-                if code == "age" and not (not before.strip() or re.search(r"\b(?:мне|ему|ей)\b", before)
-                                           or re.search(r"\b(?:возраста|возраст|в возрасте)\s*$", before)):
-                    continue
+                if code == "age":
+                    prefix = clause[:match.start()]
+                    previous = prefix.rsplit(",", 1)[0] + "," if "," in prefix else ""
+                    suffix = clause[match.end():]
+                    if not (not before.strip() or _AGE_CONTEXT.search(before)):
+                        continue
+                    if (_AGE_QUALIFIER.search(previous) or re.match(r"\s+назад\b", suffix)
+                            or re.match(r"\s*,\s*(?:возможно|не уверен\w*|не знаю|не помню)\b", suffix)):
+                        continue
                 if code == "onset_minutes" and not re.search(r"начал|появил|голов|груд", clause):
                     continue
                 grounded.setdefault(code, []).append(value)

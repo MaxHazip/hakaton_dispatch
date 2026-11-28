@@ -1,4 +1,4 @@
-"""Shared data-entry catalogue for the seven fields in the synthetic demo.
+"""Shared data-entry catalogue for the synthetic demo.
 
 No required-field rules, diagnostic interpretation or priority computation.
 """
@@ -13,6 +13,14 @@ FACT_FIELDS = {
     "onset_minutes": (int, "minutes"),
     "loss_of_consciousness": (bool, None),
 }
+
+BASE_FACT_CODES = frozenset(FACT_FIELDS)
+# These are explicit manual observations, not inferred diagnoses.
+FACT_FIELDS.update({
+    "can_speak_full_sentences": (bool, None),
+    "regained_consciousness": (bool, None),
+    "head_impact": (bool, None),
+})
 
 
 def valid_fact_value(code, value):

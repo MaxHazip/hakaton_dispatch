@@ -44,7 +44,7 @@ def test_configured_ai_lifespan_connects_ports(monkeypatch, tmp_path):
             assert coordinator.allowed_versions == {
                 item.id: scenario_version(coordinator.corpus.protocol_version, item)
                 for item in coordinator.corpus.scenarios
-                if item.id in {"dizziness", "chest_pain"}
+                if item.id in {"dizziness", "chest_pain", "breathing_complaint", "consciousness_loss_report"}
             }
             assert coordinator.allowed_versions
             assert isinstance(main.app.state.speech_port_factory(), FasterWhisperSpeech)

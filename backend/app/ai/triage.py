@@ -38,11 +38,18 @@ class ApprovedRule(DTO):
     reason: Reason
 
 
+class DraftSource(DTO):
+    id: Code
+    filename: str = Field(min_length=1, max_length=200)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class Scenario(DTO):
     id: Code
     title: str
     retrieval_text: str = Field(min_length=1)
-    primary_fact_code: Literal["dizziness", "chest_pain"]
+    primary_fact_code: Literal["dizziness", "chest_pain", "shortness_of_breath", "loss_of_consciousness"]
+    draft_source: DraftSource | None = None
     steps: list[QuestionStep] = Field(min_length=1)
     approved_rule: ApprovedRule | None = None
 

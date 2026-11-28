@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI):
                     analysis_timeout=max(2, settings.AI_ANALYSIS_TIMEOUT_SECONDS - 4), extract_only=True)
                 port = DatabaseTriage(local, corpus, lambda vector: search_catalog(corpus, vector))
                 versions = {s.id: scenario_version(corpus.protocol_version, s)
-                            for s in corpus.scenarios if s.id in {"dizziness", "chest_pain"}}
+                            for s in corpus.scenarios if s.id in {"dizziness", "chest_pain", "breathing_complaint", "consciousness_loss_report"}}
                 coordinator = AnalysisCoordinator(port, timeout=settings.AI_ANALYSIS_TIMEOUT_SECONDS,
                     corpus=corpus, allowed_versions=versions,
                     approved_priority_versions=settings.AI_APPROVED_PRIORITY_VERSIONS)

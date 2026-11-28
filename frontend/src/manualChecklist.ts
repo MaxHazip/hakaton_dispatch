@@ -9,11 +9,18 @@ export const factNames: Record<string, string> = {
   dizziness: 'Головокружение',
   onset_minutes: 'Время начала (минут назад)',
   loss_of_consciousness: 'Потеря сознания',
+  can_speak_full_sentences: 'Может говорить целыми фразами',
+  regained_consciousness: 'Сознание восстановилось',
+  head_impact: 'Удар головой',
 }
 
-export function manualChecklist(facts: Fact[], transcript: TranscriptSegment[] = []) {
+const optionalFields = new Set(['can_speak_full_sentences', 'regained_consciousness', 'head_impact'])
+export const booleanFactCodes = new Set(Object.keys(factNames).filter(code => !['age', 'blood_pressure', 'onset_minutes'].includes(code)))
+
+export function manualChecklist(facts: Fact[], transcript: TranscriptSegment[] = [], questionCodes: string[] = []) {
   const byCode = new Map(facts.map(fact => [fact.code, fact]))
-  return Object.entries(factNames).map(([code, label]) => {
+  const visible = new Set([...questionCodes, ...facts.map(fact => fact.code)])
+  return Object.entries(factNames).filter(([code]) => !optionalFields.has(code) || visible.has(code)).map(([code, label]) => {
     const fact = byCode.get(code)
     // Preserve ambiguous ASR punctuation verbatim; never turn it into a numeric fact.
     const ambiguous = code === 'blood_pressure' && (!fact || (fact.status === 'unknown' && fact.source !== 'dispatcher'))

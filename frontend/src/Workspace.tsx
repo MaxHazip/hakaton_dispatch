@@ -9,7 +9,7 @@ import { demoTurns, priorityNames } from './demo'
 import type { ArchivedCall } from './demo'
 import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
 import type { CallDetail, CallSummary, Fact, FactEdit, Priority, TriageEdit } from './types/contracts'
-import { factNames, manualChecklist, factEditorValue } from './manualChecklist'
+import { factNames, manualChecklist, factEditorValue, booleanFactCodes } from './manualChecklist'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const callLabels = { active: 'Активный вызов', completed: 'Вызов завершён', cancelled: 'Вызов отменён' }
@@ -78,7 +78,7 @@ function InlineFact({ snapshot, code, busy, onSave }: {
   const [value, setValue] = useState('')
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
-  const bool = ['dizziness', 'chest_pain', 'shortness_of_breath', 'loss_of_consciousness'].includes(code)
+  const bool = booleanFactCodes.has(code)
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy) return
@@ -124,7 +124,7 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
     {connected && <section className="panel script-panel">
       <PanelHeading icon={<ClipboardList size={21} />} title="Поля вызова" caption="Проверка и уточнение данных" />
       <ul className="fact-list inline-facts">
-        {manualChecklist(snapshot.facts, snapshot.transcript).map(item => <li key={item.code}>
+        {manualChecklist(snapshot.facts, snapshot.transcript, hasCurrentScript ? snapshot.questions.map(q => q.fact_code) : []).map(item => <li key={item.code}>
           <span>{item.label}</span>
           <strong>{item.fact?.status === 'known' ? formatFact(item.fact) : item.status}{item.fact?.status === 'known' && <small>{item.status}</small>}{item.ambiguous.map((entry, index) => <small className="ambiguous-quote" key={`${entry.id}-${index}`}>В записи: «{entry.text}»</small>)}</strong>
           {!archived && snapshot.call.status === 'active' && onSaveFact && <InlineFact key={`${snapshot.call.id}:${item.code}`} snapshot={snapshot} code={item.code} busy={busy} onSave={onSaveFact} />}

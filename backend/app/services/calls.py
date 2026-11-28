@@ -10,6 +10,7 @@ from backend.app.schemas.models import (AnalysisRetry, CallCancel, CallCard, Cal
                                        CallStatus, CallSummary, Contact, ContactEdit, Fact, FactEdit, Question,
                                        TranscriptSegment, TriageDecision, TriageEdit, TriageSuggestion)
 from backend.app.services.demo_facts import FIELDS, invalid_field, validate_fact
+from backend.app.schemas.facts import BASE_FACT_CODES
 from backend.app.schemas.models import ScenarioScript
 
 
@@ -306,7 +307,9 @@ class CallService:
                 raise AppError(409, "MISSING_REQUIRED_FIELDS", "Для учебного ручного завершения укажите причину")
             detail = await self._detail(call)
             known = {fact.code for fact in detail.facts if fact.status == "known"}
-            missing = sorted(set(FIELDS) - known)
+            # Optional scenario-specific fields only belong to the relevant card.
+            relevant = BASE_FACT_CODES | {q.fact_code for q in detail.questions if q.fact_code in FIELDS} | {f.code for f in detail.facts if f.code in FIELDS}
+            missing = sorted(relevant - known)
             if not (call.callback_phone or "").strip():
                 missing.append("callback_phone")
             if not (call.location or "").strip():

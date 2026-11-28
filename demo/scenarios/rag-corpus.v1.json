@@ -59,6 +59,86 @@
           "text": "Сколько лет человеку?"
         }
       ]
+    },
+    {
+      "id": "breathing_complaint",
+      "title": "Сообщение о затруднении дыхания",
+      "retrieval_text": "Острое затруднение дыхания. Задыхается, не хватает воздуха. Одышка, трудно дышать, тяжело дышать.",
+      "primary_fact_code": "shortness_of_breath",
+      "draft_source": {
+        "id": "smp_04",
+        "filename": "04_dyspnea.md",
+        "sha256": "8c221f90ff44c206314ae2a9999b3fc88bfee73a5409903b0147e4d998207b6f"
+      },
+      "steps": [
+        {
+          "id": "q_breathing_onset",
+          "kind": "question",
+          "fact_code": "onset_minutes",
+          "text": "Когда стало трудно дышать?"
+        },
+        {
+          "id": "q_breathing_speech",
+          "kind": "question",
+          "fact_code": "can_speak_full_sentences",
+          "text": "Может ли говорить целыми фразами?"
+        },
+        {
+          "id": "q_breathing_chest",
+          "kind": "question",
+          "fact_code": "chest_pain",
+          "text": "Есть ли боль в груди?"
+        },
+        {
+          "id": "q_breathing_age",
+          "kind": "question",
+          "fact_code": "age",
+          "text": "Сколько лет пострадавшему (примерно)?"
+        }
+      ]
+    },
+    {
+      "id": "consciousness_loss_report",
+      "title": "Сообщение о потере сознания",
+      "retrieval_text": "Обморок, потерял сознание, терял сознание. Упал в обморок, отключился. Уточнение сообщённого эпизода, не диагноз.",
+      "primary_fact_code": "loss_of_consciousness",
+      "draft_source": {
+        "id": "smp_08",
+        "filename": "08_fainting.md",
+        "sha256": "e01557996f9d53eaea0d99959eaaf21e719521b5ade67ed77084766ceea2b60f"
+      },
+      "steps": [
+        {
+          "id": "q_consciousness_regained",
+          "kind": "question",
+          "fact_code": "regained_consciousness",
+          "text": "Пришёл ли человек в сознание?"
+        },
+        {
+          "id": "q_consciousness_head",
+          "kind": "question",
+          "fact_code": "head_impact",
+          "text": "Ударился ли головой?"
+        },
+        {
+          "id": "q_consciousness_chest",
+          "kind": "question",
+          "fact_code": "chest_pain",
+          "text": "Есть ли боль в груди?"
+        },
+        {
+          "id": "q_consciousness_breathing",
+          "kind": "question",
+          "fact_code": "shortness_of_breath",
+          "text": "Есть ли одышка?"
+        },
+        {
+          "id": "q_consciousness_age",
+          "kind": "question",
+          "fact_code": "age",
+          "text": "Сколько лет пострадавшему (примерно)?"
+        }
+      ]
     }
   ]
 }

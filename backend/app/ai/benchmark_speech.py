@@ -196,6 +196,8 @@ async def sample_resources(process: psutil.Process, usage: ResourceUsage, cuda: 
 
 
 async def benchmark(args: argparse.Namespace) -> None:
+    print(f"Loading model {args.model!r} on {args.device}. The first run may download weights.",
+          file=sys.stderr, flush=True)
     reference = load_reference()
     cuda = args.device == "cuda"
     initial_gpu = await asyncio.to_thread(read_gpu) if cuda else None
@@ -214,7 +216,8 @@ async def benchmark(args: argparse.Namespace) -> None:
         port = FasterWhisperSpeech(args.model, device=args.device, compute_type=args.compute_type)
         await port.warmup()
         model_load_ms = round((perf_counter() - started) * 1000, 1)
-        for _ in range(args.runs):
+        for run in range(1, args.runs + 1):
+            print(f"Replaying the two WAV tracks ({run}/{args.runs}).", file=sys.stderr, flush=True)
             results.append(assess_replay(reference, await replay(port)))
     finally:
         monitor.cancel()

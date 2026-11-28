@@ -11,7 +11,32 @@ interface BaseOptions {
   onSnapshot(detail: CallDetail): void
   onError(message: string): void
 }
-type Options = BaseOptions & ({ devices: Record<Speaker, string>; replay?: never; callerOnly?: never } | { replay: Record<Speaker, ArrayBuffer>; devices?: never; callerOnly?: never } | { callerOnly: string; devices?: never; replay?: never })
+type Options = BaseOptions & (
+    | {
+        devices: Record<Speaker, string>
+        replay?: never
+        callerOnly?: never
+        streams?: never
+    }
+    | {
+        replay: Record<Speaker, ArrayBuffer>
+        devices?: never
+        callerOnly?: never
+        streams?: never
+    }
+    | {
+        callerOnly: string
+        devices?: never
+        replay?: never
+        streams?: never
+    }
+    | {
+        streams: Record<Speaker, MediaStream>
+        devices?: never
+        replay?: never
+        callerOnly?: never
+    }
+)
 
 function base64(buffer: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(buffer)))
@@ -29,6 +54,7 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     throw new Error('Дорожки WAV должны иметь одинаковую допустимую длительность')
   }
   const microphones: MediaStream[] = []
+  const ownedStreams: MediaStream[] = []
   let context: AudioContext | undefined
   let socket: WebSocket | undefined
   const channels: { speaker: Speaker; source: MediaStreamAudioSourceNode; worklet: AudioWorkletNode }[] = []
@@ -42,9 +68,22 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
   const next = { caller: { seq: 0, time: 0 }, dispatcher: { seq: 0, time: 0 } }
   const pending: AudioChunk[] = []
   function stopMedia() {
-    microphones.forEach(microphone => microphone.getTracks().forEach(track => track.stop()))
-    if (context && context.state !== 'closed') void context.close()
-  }
+    ownedStreams.forEach(stream => {
+        stream.getTracks().forEach(track => {
+            track.stop()
+        })
+    })
+
+    channels.forEach(({ source, worklet }) => {
+        source.disconnect()
+        worklet.disconnect()
+        worklet.port.onmessage = null
+    })
+
+    if (context && context.state !== 'closed') {
+        void context.close()
+    }
+}
   function dispose() {
     if (disposed) return
     disposed = true
@@ -89,16 +128,75 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     if (!disposed) replayTimer = setTimeout(replayNext, length / 32)
   }
   try {
-    if (options.devices || options.callerOnly !== undefined) {
-    for (const speaker of speakers) {
-      const deviceId = options.callerOnly ?? options.devices![speaker]
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, channelCount: 1 } })
-      if (disposed) { stream.getTracks().forEach(track => track.stop()); throw new Error('Захват аудио прерван') }
-      microphones.push(stream)
-      stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => fail('Микрофон отключён; проверьте состояние вызова')))
-    }
-    const physicalIds = microphones.map(stream => stream.getAudioTracks()[0]?.getSettings().deviceId)
-    if (physicalIds[0] && physicalIds[0] === physicalIds[1]) throw new Error('Выберите два разных физических микрофона')
+    if (
+        options.streams
+        || options.devices
+        || options.callerOnly !== undefined
+    ) {
+        if (options.streams) {
+            for (const speaker of speakers) {
+                const stream = options.streams[speaker]
+
+                const hasAudio = stream.getAudioTracks()
+                    .some(track => track.readyState === 'live')
+
+                if (!hasAudio) {
+                    throw new Error(
+                        `Нет аудиодорожки: ${speaker}`,
+                    )
+                }
+
+                microphones.push(stream)
+            }
+        } else {
+            for (const speaker of speakers) {
+                const deviceId =
+                    options.callerOnly
+                    ?? options.devices![speaker]
+
+                const stream =
+                    await navigator.mediaDevices.getUserMedia({
+                        audio: {
+                            deviceId: { exact: deviceId },
+                            channelCount: 1,
+                        },
+                    })
+
+                if (disposed) {
+                    stream.getTracks().forEach(track => {
+                        track.stop()
+                    })
+
+                    throw new Error('Захват аудио прерван')
+                }
+
+                microphones.push(stream)
+                ownedStreams.push(stream)
+
+                stream.getAudioTracks().forEach(track => {
+                    track.addEventListener('ended', () => {
+                        fail(
+                            'Микрофон отключён; проверьте состояние вызова',
+                        )
+                    })
+                })
+            }
+
+            const physicalIds = microphones.map(
+                stream =>
+                    stream.getAudioTracks()[0]
+                        ?.getSettings().deviceId,
+            )
+
+            if (
+                physicalIds[0]
+                && physicalIds[0] === physicalIds[1]
+            ) {
+                throw new Error(
+                    'Выберите два разных физических микрофона',
+                )
+            }
+        }
     context = new AudioContext({ sampleRate: 16000 })
     if (context.sampleRate !== 16000) throw new Error('Браузер не поддержал 16 кГц')
     await context.suspend()

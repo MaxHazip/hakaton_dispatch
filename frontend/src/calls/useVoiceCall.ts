@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+} from 'react'
 
 import { SignalingClient } from './signaling'
 import { VoicePeer } from './webrtc'
@@ -8,7 +13,6 @@ import type {
     CallStatus,
     SignalMessage,
 } from './types'
-
 export function useVoiceCall() {
     const [status, setStatus] =
         useState<CallStatus>('idle')
@@ -389,9 +393,9 @@ export function useVoiceCall() {
         changeStatus('idle')
     }
 
-    function getStreams() {
-        return peer.current?.getStreams() ?? null
-    }
+    const getStreams = useCallback(() => {
+    return peer.current?.getStreams() ?? null
+    }, [])
 
     useEffect(() => {
         if (status !== 'connected') return

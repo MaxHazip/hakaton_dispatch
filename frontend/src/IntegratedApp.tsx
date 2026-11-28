@@ -145,7 +145,11 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   return <Shell user={session.user} stress={stress?.current ?? undefined} connected onLogout={onLogout}>
     {error && <p className="panel form-error" role="alert">{error}</p>}
     <div hidden={shield}>
-      <DispatcherCall />
+      <DispatcherCall
+    token={token}
+    detail={detail}
+    setDetail={setDetail}
+/>
       <LiveDemo token={token} detail={detail} setDetail={setDetail} />
       {detail && <Workspace snapshot={detail} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} />}
       {!detail && history.length > 0 && <Workspace snapshot={history[0].snapshot} history={history} reviewed={false} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={() => {}} onFinish={() => {}} />}

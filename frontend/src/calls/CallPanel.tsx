@@ -10,8 +10,8 @@ import {
     Headphones,
     LogOut,
 } from 'lucide-react'
+import type { useVoiceCall } from './useVoiceCall'
 
-import { useVoiceCall } from './useVoiceCall'
 
 import {
     generateRoomId,
@@ -27,8 +27,8 @@ import './calls.css'
 
 interface CallPanelProps {
     role: CallRole
+    voice: ReturnType<typeof useVoiceCall>
 }
-
 const statusLabels: Record<CallStatus, string> = {
     idle: 'Нет подключения',
     waiting: 'Ожидание собеседника',
@@ -40,8 +40,10 @@ const statusLabels: Record<CallStatus, string> = {
     error: 'Ошибка соединения',
 }
 
-export function CallPanel({ role }: CallPanelProps) {
-    const voice = useVoiceCall()
+export function CallPanel({
+    role,
+    voice,
+}: CallPanelProps) {
 
     const [roomId, setRoomId] = useState(
         () => new URLSearchParams(

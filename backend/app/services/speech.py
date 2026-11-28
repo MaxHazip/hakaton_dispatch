@@ -13,9 +13,11 @@ from backend.app.services.demo_extraction import extract_explicit_age
 
 
 class SpeechStore:
-    def __init__(self, dispatcher_id: UUID, call_id: UUID):
+    def __init__(self, dispatcher_id: UUID, call_id: UUID, analysis=None, acoustics=None):
         self.dispatcher_id = dispatcher_id
         self.call_id = call_id
+        self.analysis = analysis
+        self.acoustics = acoustics
 
     async def snapshot(self):
         async with async_session_maker() as session:
@@ -42,10 +44,15 @@ class SpeechStore:
                 if status == "complete" and call.speech_status != "draining":
                     return False
                 added = False
+                windows = []
+                shift_id = call.shift_id
                 for raw in batches:
                     batch = SpeechBatch.model_validate(raw.model_dump())
                     if batch.call_id != self.call_id:
                         raise ValueError("Speech adapter returned a different call")
+                    if (self.acoustics is not None and call.source == "demo_replay"
+                            and batch.dispatcher_acoustics is not None):
+                        windows.append(batch.dispatcher_acoustics.features)
                     for segment in batch.final_segments:
                         if segment.end_ms > 720000:
                             raise ValueError("Segment exceeds demo duration")
@@ -61,6 +68,7 @@ class SpeechStore:
                 if added:
                     call.transcript_revision += 1
                     call.analysis_input_revision += 1
+                if added and self.analysis is None:
                     segments = [TranscriptSegment.model_validate(row, from_attributes=True)
                                 for row in await calls.transcript(call.id)]
                     age = extract_explicit_age(segments)
@@ -84,4 +92,12 @@ class SpeechStore:
                     call.revision += 1
                     dispatch.audit(user, "speech.updated", call.id, call_id=call.id,
                                    revision_before=before, revision_after=call.revision)
-                return True
+        if self.acoustics is not None:
+            if status in ("complete", "failed"):
+                self.acoustics.discard(self.dispatcher_id, self.call_id)
+            else:
+                for features in windows:
+                    self.acoustics.publish(self.dispatcher_id, shift_id, self.call_id, features)
+        if added and self.analysis is not None:
+            self.analysis.schedule(self.dispatcher_id, self.call_id)
+        return True

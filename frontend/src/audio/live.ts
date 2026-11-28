@@ -5,40 +5,49 @@ export interface LiveCapture {
   dispose(): void
 }
 
-interface Options {
+interface BaseOptions {
   callId: string
   token: string
-  speaker?: Speaker
   onSnapshot(detail: CallDetail): void
   onError(message: string): void
 }
+type Options = BaseOptions & ({ devices: Record<Speaker, string>; replay?: never } | { replay: Record<Speaker, ArrayBuffer>; devices?: never })
 
 function base64(buffer: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(buffer)))
 }
 
-/** One microphone, one authenticated socket, a bounded ACK-driven queue. */
+/** Two distinct microphones, one authenticated socket, independent channel counters. */
 export async function startLiveCapture(options: Options): Promise<LiveCapture> {
-  const speaker = options.speaker ?? 'caller'
-  const microphone = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
+  const speakers: Speaker[] = ['caller', 'dispatcher']
+  if (options.devices && (!options.devices.caller || !options.devices.dispatcher || options.devices.caller === options.devices.dispatcher)) {
+    throw new Error('Выберите два разных микрофона')
+  }
+  if (options.replay && (options.replay.caller.byteLength !== options.replay.dispatcher.byteLength ||
+      options.replay.caller.byteLength < 640 || options.replay.caller.byteLength > 720000 * 32 || options.replay.caller.byteLength % 32)) {
+    throw new Error('Дорожки WAV должны иметь одинаковую допустимую длительность')
+  }
+  const microphones: MediaStream[] = []
   let context: AudioContext | undefined
   let socket: WebSocket | undefined
-  let worklet: AudioWorkletNode | undefined
+  const channels: { speaker: Speaker; source: MediaStreamAudioSourceNode; worklet: AudioWorkletNode }[] = []
+  const stopped = new Set<Speaker>()
   let ping: ReturnType<typeof setInterval> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let ackTimer: ReturnType<typeof setTimeout> | undefined
   let readyTimer: ReturnType<typeof setTimeout> | undefined
+  let replayTimer: ReturnType<typeof setTimeout> | undefined
   let stopping = false, ended = false, disposed = false, ready = false, normal = false, inFlight = false
-  let seq = 0, time = 0
+  const next = { caller: { seq: 0, time: 0 }, dispatcher: { seq: 0, time: 0 } }
   const pending: AudioChunk[] = []
   function stopMedia() {
-    microphone.getTracks().forEach(track => track.stop())
+    microphones.forEach(microphone => microphone.getTracks().forEach(track => track.stop()))
     if (context && context.state !== 'closed') void context.close()
   }
   function dispose() {
     if (disposed) return
     disposed = true
-    clearInterval(ping); clearTimeout(retry); clearTimeout(readyTimer); clearTimeout(ackTimer)
+    clearInterval(ping); clearTimeout(retry); clearTimeout(readyTimer); clearTimeout(ackTimer); clearTimeout(replayTimer)
     stopMedia()
     if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     pending.length = 0
@@ -61,25 +70,56 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
       ended = false
     }
   }
+  function enqueue(speaker: Speaker, pcm: ArrayBuffer) {
+    if (disposed || normal) return
+    if (pending.length >= 20) { fail('Распознавание не успевает за аудио; используйте ручной режим'); return }
+    const counter = next[speaker]
+    pending.push({ call_id: options.callId, speaker, seq: counter.seq++, start_ms: counter.time,
+      pcm_s16le_b64: base64(pcm) })
+    counter.time += pcm.byteLength / 32
+    pump()
+  }
+  function replayNext() {
+    if (!options.replay || disposed || stopping) return
+    const start = next.caller.time * 32, remaining = options.replay.caller.byteLength - start
+    if (!remaining) { stopping = true; ended = true; pump(); return }
+    const length = remaining <= 8000 + 640 ? remaining : 8000
+    for (const speaker of speakers) enqueue(speaker, options.replay[speaker].slice(start, start + length))
+    if (!disposed) replayTimer = setTimeout(replayNext, length / 32)
+  }
   try {
+    if (options.devices) {
+    for (const speaker of speakers) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: options.devices[speaker] }, channelCount: 1 } })
+      if (disposed) { stream.getTracks().forEach(track => track.stop()); throw new Error('Захват аудио прерван') }
+      microphones.push(stream)
+      stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => fail('Микрофон отключён; проверьте состояние вызова')))
+    }
+    const physicalIds = microphones.map(stream => stream.getAudioTracks()[0]?.getSettings().deviceId)
+    if (physicalIds[0] && physicalIds[0] === physicalIds[1]) throw new Error('Выберите два разных физических микрофона')
     context = new AudioContext({ sampleRate: 16000 })
     if (context.sampleRate !== 16000) throw new Error('Браузер не поддержал 16 кГц')
+    await context.suspend()
     await context.audioWorklet.addModule('/live-pcm.js')
-    worklet = new AudioWorkletNode(context, 'live-pcm')
-    const source = context.createMediaStreamSource(microphone)
     const mute = context.createGain()
     mute.gain.value = 0
-    worklet.connect(mute).connect(context.destination)
-    worklet.port.onmessage = ({ data }) => {
-      if (disposed || normal) return
-      if (data.stopped) { ended = true; stopMedia(); pump(); return }
-      if (!(data.pcm instanceof ArrayBuffer)) return
-      if (pending.length >= 10) { fail('Распознавание не успевает за микрофоном; используйте ручной режим'); return }
-      const chunk: AudioChunk = { call_id: options.callId, speaker, seq: seq++, start_ms: time,
-        pcm_s16le_b64: base64(data.pcm) }
-      time += data.pcm.byteLength / 32
-      pending.push(chunk)
-      pump()
+    mute.connect(context.destination)
+    for (const [index, speaker] of speakers.entries()) {
+      const worklet = new AudioWorkletNode(context, 'live-pcm')
+      const source = context.createMediaStreamSource(microphones[index])
+      worklet.connect(mute)
+      channels.push({ speaker, source, worklet })
+      worklet.port.onmessage = ({ data }) => {
+        if (disposed || normal) return
+        if (data.stopped) {
+          stopped.add(speaker)
+          if (stopped.size === speakers.length) { ended = true; stopMedia(); pump() }
+          return
+        }
+        if (!(data.pcm instanceof ArrayBuffer)) return
+        enqueue(speaker, data.pcm)
+      }
+    }
     }
     const url = new URL(`/ws/v1/calls/${options.callId}`, location.href)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -91,7 +131,7 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
       let frame: CallServerFrame
       try { frame = JSON.parse(data) as CallServerFrame } catch { fail('Некорректный ответ сервера'); return }
       if (frame.type === 'call.ready') {
-        if (frame.next_seq[speaker] !== 0) { fail('Начните новый учебный вызов'); return }
+        if (speakers.some(speaker => frame.next_seq[speaker] !== 0)) { fail('Начните новый учебный вызов'); return }
         ready = true
       } else if (frame.type === 'call.snapshot') {
         options.onSnapshot(frame.data)
@@ -101,12 +141,15 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
         }
         if (ready && !ping && !stopping) {
           clearTimeout(readyTimer)
-          source.connect(worklet!)
-          void context!.resume().catch(() => fail('Не удалось запустить микрофон'))
           ping = setInterval(() => send({ type: 'ping' }), 20000)
+          if (options.replay) replayNext()
+          else {
+            channels.forEach(({ source, worklet }) => source.connect(worklet))
+            void context!.resume().catch(() => fail('Не удалось запустить микрофоны'))
+          }
         }
-      } else if (frame.type === 'audio.ack' && pending.length && frame.speaker === speaker) {
-        if (frame.seq !== pending[0].seq || frame.next_seq !== frame.seq + 1) { fail('Нарушена последовательность ACK'); return }
+      } else if (frame.type === 'audio.ack' && pending.length) {
+        if (frame.speaker !== pending[0].speaker || frame.seq !== pending[0].seq || frame.next_seq !== frame.seq + 1) { fail('Нарушена последовательность ACK'); return }
         clearTimeout(retry)
         clearTimeout(ackTimer)
         pending.shift(); inFlight = false; pump()
@@ -119,7 +162,12 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
       }
     }
     readyTimer = setTimeout(() => fail('Сервер не подтвердил готовность аудиопотока'), 10000)
-    return { stop() { if (!stopping && !disposed) { stopping = true; worklet!.port.postMessage('stop') } }, dispose }
+    return { stop() { if (!stopping && !disposed) {
+      if (!ping) { fail('Аудиопоток ещё не запущен'); return }
+      stopping = true
+      if (options.replay) { clearTimeout(replayTimer); ended = true; pump() }
+      else channels.forEach(({worklet}) => worklet.port.postMessage('stop'))
+    } }, dispose }
   } catch (error) {
     dispose(); throw error
   }

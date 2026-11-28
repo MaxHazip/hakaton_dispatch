@@ -2408,6 +2408,40 @@
       },
       "CallDetail": {
         "properties": {
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1,
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scenario_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Version"
+          },
+          "script_steps": {
+            "items": {
+              "$ref": "#/components/schemas/ScriptStep"
+            },
+            "type": "array",
+            "title": "Script Steps"
+          },
           "call": {
             "$ref": "#/components/schemas/CallSummary"
           },
@@ -3248,6 +3282,55 @@
           "status"
         ],
         "title": "Question"
+      },
+      "ScriptStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Id"
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Order"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "question",
+              "action"
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "skipped"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "order",
+          "kind",
+          "text",
+          "status"
+        ],
+        "title": "ScriptStep"
       },
       "Shift": {
         "properties": {

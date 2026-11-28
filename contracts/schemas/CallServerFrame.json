@@ -3,6 +3,42 @@
     "CallDetail": {
       "additionalProperties": false,
       "properties": {
+        "scenario_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenario Id"
+        },
+        "scenario_version": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenario Version"
+        },
+        "script_steps": {
+          "items": {
+            "$ref": "#/$defs/ScriptStep"
+          },
+          "title": "Script Steps",
+          "type": "array"
+        },
         "call": {
           "$ref": "#/$defs/CallSummary"
         },
@@ -443,6 +479,55 @@
         "status"
       ],
       "title": "Question",
+      "type": "object"
+    },
+    "ScriptStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 0,
+          "title": "Order",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "question",
+            "action"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "completed",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "kind",
+        "text",
+        "status"
+      ],
+      "title": "ScriptStep",
       "type": "object"
     },
     "TranscriptSegment": {

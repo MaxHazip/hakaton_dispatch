@@ -103,6 +103,26 @@ class Question(DTO):
     text: str
     fact_code: Code
     status: Literal['unanswered','answered','needs_review']
+class ScriptStep(DTO):
+    id: Code
+    order: NonNeg
+    kind: Literal['question','action']
+    text: Reason
+    status: Literal['pending','completed','skipped']
+class ScenarioScript(DTO):
+    scenario_id: Code | None = None
+    scenario_version: Annotated[str,Field(min_length=1,max_length=200)] | None = None
+    script_steps: list[ScriptStep] = Field(default_factory=list)
+    @model_validator(mode='after')
+    def valid_script(self):
+        if (self.scenario_id is None) != (self.scenario_version is None):
+            raise ValueError('scenario ID and version must be provided together')
+        if self.script_steps and self.scenario_id is None:
+            raise ValueError('script steps require a versioned scenario')
+        orders = [step.order for step in self.script_steps]
+        if orders != sorted(set(orders)) or len({step.id for step in self.script_steps}) != len(self.script_steps):
+            raise ValueError('script steps must be ordered and unique')
+        return self
 class TriageSuggestion(DTO):
     status: AnalysisStatus
     priority: Priority | None
@@ -134,7 +154,7 @@ class CallSummary(DTO):
     started_at: AwareDatetime
     ended_at: AwareDatetime | None = None
     confirmed_priority: Priority | None = None
-class CallDetail(DTO):
+class CallDetail(ScenarioScript):
     call: CallSummary
     revision: NonNeg
     transcript_revision: NonNeg
@@ -304,7 +324,7 @@ class TriageInput(DTO):
     transcript: list[TranscriptSegment]
     manual_facts: list[Fact]
     protocol_version: str # exact immutable config loaded by AI module
-class TriageOutput(DTO):
+class TriageOutput(ScenarioScript):
     call_id: UUID
     based_on_transcript_revision: NonNeg
     based_on_input_revision: NonNeg

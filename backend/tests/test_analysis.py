@@ -1,0 +1,152 @@
+import asyncio
+import os
+from uuid import uuid4
+
+import pytest
+
+from backend.app.schemas.models import Fact, TranscriptSegment, TriageInput, TriageOutput, TriageSuggestion
+
+
+@pytest.fixture
+def analysis(monkeypatch):
+    if os.getenv("RUN_DB_TESTS") != "1":
+        monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:5432/test")
+        monkeypatch.setenv("SECRET_KEY", "unit-test-only-not-for-production-1234")
+    from backend.app.services import analysis
+    return analysis
+
+
+def snapshot():
+    return TriageInput(call_id=uuid4(), transcript_revision=1, input_revision=1,
+                       protocol_version="demo-data-entry-v1", manual_facts=[], transcript=[
+                           TranscriptSegment(id=uuid4(), speaker="caller", text="Мне 30 лет", start_ms=0, end_ms=100)])
+
+
+def result(data):
+    return TriageOutput(call_id=data.call_id, based_on_transcript_revision=data.transcript_revision,
+                        based_on_input_revision=data.input_revision, questions=[],
+                        suggestion=TriageSuggestion(status="insufficient_data", priority=None), facts=[
+                            Fact(code="age", source="ai", status="known", value=30,
+                                 evidence_segment_ids=[data.transcript[0].id])])
+
+
+@pytest.mark.parametrize("error", ["call", "revision", "transcript", "evidence", "duplicate", "source", "type", "unit", "code"])
+def test_reject_invalid_output(analysis, error):
+    data = snapshot()
+    output = result(data)
+    fact = output.facts[0]
+    if error == "call": output.call_id = uuid4()
+    if error == "revision": output.based_on_input_revision += 1
+    if error == "transcript": output.based_on_transcript_revision += 1
+    if error == "evidence": fact.evidence_segment_ids = [uuid4()]
+    if error == "duplicate": output.facts.append(fact)
+    if error == "source": fact.source = "dispatcher"
+    if error == "type": fact.value = True
+    if error == "unit": fact.unit = "mmHg"
+    if error == "code": fact.code = "unexpected"
+    with pytest.raises(ValueError):
+        analysis.validated_facts(data, output)
+
+
+def test_valid_output(analysis):
+    data = snapshot()
+    assert analysis.validated_facts(data, result(data))[0].unit == "years"
+
+
+def test_coalesces_latest_revision(analysis):
+    async def scenario():
+        original = snapshot()
+        started, release = asyncio.Event(), asyncio.Event()
+        class Store:
+            current = original
+            applied = []
+            async def input(self, *_): return self.current
+            async def apply(self, _, data, facts):
+                if data.input_revision != self.current.input_revision:
+                    return False
+                self.applied.append((data.input_revision, facts))
+                return True
+        class Port:
+            revisions = []
+            async def analyze(self, data):
+                self.revisions.append(data.input_revision)
+                if data.input_revision == 1:
+                    started.set()
+                    await release.wait()
+                return result(data)
+        store, port = Store(), Port()
+        coordinator = analysis.AnalysisCoordinator(port, store)
+        dispatcher = uuid4()
+        coordinator.schedule(dispatcher, original.call_id)
+        await started.wait()
+        store.current = original.model_copy(update={"input_revision": 2})
+        coordinator.schedule(dispatcher, original.call_id)
+        coordinator.schedule(dispatcher, original.call_id)
+        release.set()
+        await asyncio.wait_for(asyncio.gather(*coordinator.tasks.values()), 2)
+        assert port.revisions == [1, 2]
+        assert [revision for revision, _ in store.applied] == [2]
+        await coordinator.close()
+    asyncio.run(scenario())
+
+
+def test_timeout_marks_unavailable(analysis):
+    async def scenario():
+        data = snapshot()
+        class Port:
+            async def analyze(self, data): await asyncio.sleep(10)
+        class Store:
+            applied = []
+            async def input(self, *_): return data
+            async def apply(self, _, data, facts): self.applied.append(facts)
+        store = Store()
+        coordinator = analysis.AnalysisCoordinator(Port(), store, timeout=0.01)
+        coordinator.schedule(uuid4(), data.call_id)
+        await asyncio.wait_for(asyncio.gather(*coordinator.tasks.values()), 2)
+        assert store.applied == [None]
+        await coordinator.close()
+    asyncio.run(scenario())
+
+
+def test_store_rechecks_revision_and_preserves_manual_fact(analysis, monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    async def scenario():
+        data = snapshot()
+        call = SimpleNamespace(id=data.call_id, status="active", transcript_revision=1,
+                               analysis_input_revision=2, analyzed_input_revision=None,
+                               analysis_revision=0, revision=3)
+        manual = SimpleNamespace(code="age", source="dispatcher", value=42)
+        old = SimpleNamespace(code="chest_pain", source="ai", value=False)
+        class Session:
+            added, deleted = [], []
+            async def scalars(self, *_): return SimpleNamespace(all=lambda: [manual, old])
+            def add(self, row): self.added.append(row)
+            async def delete(self, row): self.deleted.append(row)
+        session = Session()
+        @asynccontextmanager
+        async def maker(): yield session
+        class Calls:
+            def __init__(self, *_): pass
+            async def owned(self, *_): return call
+        class Dispatch:
+            def __init__(self, *_): pass
+            @asynccontextmanager
+            async def transaction(self, *_): yield object()
+            def audit(self, *_args, **_kwargs): pass
+        monkeypatch.setattr(analysis, "async_session_maker", maker)
+        monkeypatch.setattr(analysis, "CallRepository", Calls)
+        monkeypatch.setattr(analysis, "DispatchRepository", Dispatch)
+        store = analysis.AnalysisStore()
+        dispatcher = uuid4()
+        facts = analysis.validated_facts(data, result(data))
+        assert not await store.apply(dispatcher, data, facts)
+        assert not session.added and not session.deleted
+        data = data.model_copy(update={"input_revision": 2})
+        assert await store.apply(dispatcher, data, facts)
+        assert manual.value == 42 and session.deleted == [old]
+        assert len(session.added) == 1 and session.added[0].priority is None
+        assert call.analyzed_input_revision == 2 and call.revision == 4
+        assert not await store.apply(dispatcher, data, facts)
+    asyncio.run(scenario())

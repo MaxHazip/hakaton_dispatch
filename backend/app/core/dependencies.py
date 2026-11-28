@@ -15,6 +15,9 @@ from backend.app.schemas.models import Role
 from backend.app.services.auth import AuthService
 from backend.app.services.calls import CallService
 from backend.app.services.shifts import ShiftService
+from backend.app.repositories.stress import StressRepository
+from backend.app.services.stress import StressService
+from backend.app.services.dashboard import DashboardService
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 bearer = HTTPBearer(auto_error=False)
@@ -48,6 +51,7 @@ def require_roles(*roles: Role):
 
 
 DispatcherUser = Annotated[User, Depends(require_roles("dispatcher"))]
+SupervisorUser = Annotated[User, Depends(require_roles("supervisor"))]
 
 
 def get_shift_service(session: SessionDep) -> ShiftService:
@@ -60,3 +64,15 @@ def get_call_service(session: SessionDep) -> CallService:
 
 ShiftServiceDep = Annotated[ShiftService, Depends(get_shift_service)]
 CallServiceDep = Annotated[CallService, Depends(get_call_service)]
+
+
+def get_stress_service(session: SessionDep) -> StressService:
+    return StressService(DispatchRepository(session), ShiftRepository(session), StressRepository(session))
+
+
+def get_dashboard_service(session: SessionDep) -> DashboardService:
+    return DashboardService(session)
+
+
+StressServiceDep = Annotated[StressService, Depends(get_stress_service)]
+DashboardServiceDep = Annotated[DashboardService, Depends(get_dashboard_service)]

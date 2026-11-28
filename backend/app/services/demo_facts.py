@@ -1,10 +1,10 @@
 """Typed fields from the agreed demo DTO examples. No clinical rules or priority inference."""
 from backend.app.core.errors import AppError
 from backend.app.schemas.models import ErrorItem, FactEdit, Pressure
+from backend.app.schemas.facts import FACT_FIELDS, valid_fact_value
 
 # This is a data-entry catalogue, not a clinical protocol or a required-field list.
-FIELDS = {"age": (int, "years"), "chest_pain": (bool, None),
-          "shortness_of_breath": (bool, None), "blood_pressure": (Pressure, "mmHg")}
+FIELDS = FACT_FIELDS
 
 
 def invalid_field(path: str, message: str) -> AppError:
@@ -15,8 +15,8 @@ def invalid_field(path: str, message: str) -> AppError:
 def validate_fact(code: str, body: FactEdit):
     if code not in FIELDS:
         raise invalid_field("code", "Неизвестный код поля учебного каталога")
-    value_type, unit = FIELDS[code]
-    if body.status == "known" and type(body.value) is not value_type:
+    _, unit = FIELDS[code]
+    if body.status == "known" and not valid_fact_value(code, body.value):
         raise invalid_field("value", "Тип значения не соответствует полю")
     if body.unit is not None and body.unit != unit:
         raise invalid_field("unit", "Единица измерения не соответствует полю")

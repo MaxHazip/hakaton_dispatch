@@ -1456,6 +1456,9 @@ tbody th {
 
 /* Fact edits remain in the row, not in a separate full-width panel. */
 .inline-facts li { align-items: start; }
+.reference-source-list { list-style: none; padding: 0; margin-top: 10px; }
+.reference-source-list li { padding: 10px 0; border-top: 1px solid #e0ecf3; }
+.reference-source-list details { font-size: .8rem; overflow-wrap: anywhere; }
 .fact-expand { margin-block: 8px; }
 .inline-facts strong small { display: block; font-size: .75rem; font-weight: 400; }
 .inline-fact-form { display: grid; gap: 6px; min-width: 0; width: 100%; }

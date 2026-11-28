@@ -8,6 +8,7 @@ import {
 import { demoTurns, priorityNames } from './demo'
 import type { ArchivedCall } from './demo'
 import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
+import { ReferenceSources } from './ReferenceSources'
 import type { CallDetail, CallSummary, Fact, FactEdit, Priority, TriageEdit } from './types/contracts'
 import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields, unresolvedQuestions } from './manualChecklist'
 
@@ -155,6 +156,7 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
         })}
       </ol>}
     </section>
+    {connected && !archived && <ReferenceSources />}
   </>
 }
 

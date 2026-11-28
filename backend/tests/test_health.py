@@ -54,6 +54,18 @@ def test_database_readiness_failure(backend_modules, monkeypatch):
         assert response.json() == {"status": "unavailable"}
 
 
+def test_ai_configuration_reports_only_adapter_state(backend_modules, monkeypatch):
+    from types import SimpleNamespace
+    main, _ = backend_modules
+    monkeypatch.setattr(main.app, "state", SimpleNamespace())
+    monkeypatch.setattr(main.settings, "DASHBOARD_AGGREGATION_ENABLED", False)
+    assert asyncio.run(main.ai_health()) == {"asr": "unavailable", "analysis": "unavailable", "stress": "disabled", "dashboard": "disabled"}
+    main.app.state.speech_port_factory = lambda: object()
+    main.app.state.analysis_coordinator = object()
+    assert asyncio.run(main.ai_health())["asr"] == "configured"
+    assert asyncio.run(main.ai_health())["analysis"] == "configured"
+
+
 @pytest.mark.skipif(os.getenv("RUN_DB_TESTS") != "1", reason="Requires local PostgreSQL")
 def test_real_postgres(backend_modules):
     main, database = backend_modules

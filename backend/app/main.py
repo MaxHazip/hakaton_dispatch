@@ -107,3 +107,14 @@ async def database_health():
     except (SQLAlchemyError, OSError, TimeoutError):
         return JSONResponse(status_code=503, content={"status": "unavailable"})
     return {"status": "ok"}
+
+
+@app.get("/health/ai")
+async def ai_health():
+    """Report adapter configuration, not a successful inference or a clinical guarantee."""
+    return {
+        "asr": "configured" if getattr(app.state, "speech_port_factory", None) is not None else "unavailable",
+        "analysis": "configured" if getattr(app.state, "analysis_coordinator", None) is not None else "unavailable",
+        "stress": "configured" if getattr(app.state, "demo_acoustics", None) is not None else "disabled",
+        "dashboard": "enabled" if settings.DASHBOARD_AGGREGATION_ENABLED else "disabled",
+    }

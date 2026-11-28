@@ -9,8 +9,8 @@ FACT_FIELDS = {
     "chest_pain": (bool, None),
     "shortness_of_breath": (bool, None),
     "blood_pressure": (Pressure, "mmHg"),
-    "complaint": (str, None),
-    "symptom_onset": (str, None),
+    "dizziness": (bool, None),
+    "onset_minutes": (int, "minutes"),
     "loss_of_consciousness": (bool, None),
 }
 

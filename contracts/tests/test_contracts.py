@@ -38,11 +38,11 @@ def test_versioned_script_contract():
 def test_shared_seven_fact_catalogue():
     from backend.app.schemas.facts import FACT_FIELDS, valid_fact_value
     assert len(FACT_FIELDS) == 7
-    assert valid_fact_value('complaint', 'Учебная запись')
-    assert valid_fact_value('symptom_onset', 'Со слов участника')
+    assert valid_fact_value('dizziness', True)
+    assert valid_fact_value('onset_minutes', 10)
     assert valid_fact_value('loss_of_consciousness', False)
     assert not valid_fact_value('loss_of_consciousness', 'false')
-    assert not valid_fact_value('complaint', ' ')
+    assert not valid_fact_value('onset_minutes', '10')
 def test_unknown_stress_not_green():
     d=read('stress-result'); d['zone']='green'
     with pytest.raises(ValidationError): m.StressResult.model_validate(d)

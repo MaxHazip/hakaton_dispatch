@@ -149,6 +149,14 @@ def test_seed_creates_hashes_and_skips_existing_accounts(auth_context):
     assert asyncio.run(seed_demo(session)) == []
     assert session.execute.await_count == 1  # Only the idempotent department insert.
 
+    existing = [User(id=uuid4(), department_id=department.id, login=login,
+                     role=role, display_name=name, is_active=True, password_hash="old")
+                for login, name, role in DEMO_USERS]
+    session.scalar.side_effect = [department] + existing
+    reset = asyncio.run(seed_demo(session, reset_passwords=True))
+    assert len(reset) == 6
+    assert all(verify_password(cred.password, user.password_hash) for cred, user in zip(reset, existing))
+
 
 def test_password_hash_and_invalid_hash(auth_context):
     _, _, security, _ = auth_context

@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     ASR_MODEL_PATH: Path | None = None
     ASR_WINDOW_MS: int = Field(default=3000, ge=1000, le=10000)
     ASR_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=120)
+    ASR_DEVICE: str = "cpu"
+    ASR_COMPUTE_TYPE: str = "int8"
+    AI_E5_MODEL_PATH: Path | None = None
+    AI_OLLAMA_URL: str = "http://127.0.0.1:11434"
+    AI_OLLAMA_MODEL: str = "qwen3:4b"
+    AI_ANALYSIS_TIMEOUT_SECONDS: int = Field(default=30, ge=5, le=120)
     DASHBOARD_AGGREGATION_ENABLED: bool = False
     DEMO_STRESS_DISPATCHER_IDS: list[UUID] = Field(default_factory=list, max_length=32)
     DEMO_STRESS_INTERVAL_SECONDS: int = Field(default=60, ge=15, le=300)

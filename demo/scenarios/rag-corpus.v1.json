@@ -1,0 +1,64 @@
+{
+  "protocol_version": "demo-data-entry-v1",
+  "review_status": "draft",
+  "scenarios": [
+    {
+      "id": "dizziness",
+      "primary_fact_code": "dizziness",
+      "title": "Сообщение о головокружении",
+      "retrieval_text": "Кружится голова, время начала, возраст, сообщённое артериальное давление, вопрос о потере сознания.",
+      "steps": [
+        {
+          "id": "q_dizziness_onset",
+          "kind": "question",
+          "fact_code": "onset_minutes",
+          "text": "Когда началось головокружение?"
+        },
+        {
+          "id": "q_dizziness_consciousness",
+          "kind": "question",
+          "fact_code": "loss_of_consciousness",
+          "text": "Была ли потеря сознания?"
+        },
+        {
+          "id": "q_dizziness_age",
+          "kind": "question",
+          "fact_code": "age",
+          "text": "Сколько лет человеку?"
+        },
+        {
+          "id": "q_dizziness_pressure",
+          "kind": "question",
+          "fact_code": "blood_pressure",
+          "text": "Измеряли ли давление? Если да, какие значения получили?"
+        }
+      ]
+    },
+    {
+      "id": "chest_pain",
+      "primary_fact_code": "chest_pain",
+      "title": "Сообщение о боли в груди",
+      "retrieval_text": "Боль в груди, когда появилась боль, одышка или её явное отрицание, возраст.",
+      "steps": [
+        {
+          "id": "q_chest_pain_onset",
+          "kind": "question",
+          "fact_code": "onset_minutes",
+          "text": "Когда появилась боль в груди?"
+        },
+        {
+          "id": "q_chest_pain_breathing",
+          "kind": "question",
+          "fact_code": "shortness_of_breath",
+          "text": "Есть ли одышка?"
+        },
+        {
+          "id": "q_chest_pain_age",
+          "kind": "question",
+          "fact_code": "age",
+          "text": "Сколько лет человеку?"
+        }
+      ]
+    }
+  ]
+}

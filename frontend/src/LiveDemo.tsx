@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CallDetail, LoginResponse, Shift } from './types/contracts'
+import type { Dispatch, SetStateAction } from 'react'
+import type { CallDetail, Shift } from './types/contracts'
 import { startLiveCapture } from './audio/live'
 import type { LiveCapture } from './audio/live'
 import { readPcmWav } from './audio/wav'
+import { discoverAudioInputs, microphoneError } from './audio/devices'
 
 async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
@@ -15,29 +17,17 @@ async function request<T>(path: string, token?: string, body?: unknown): Promise
   return data as T
 }
 
-export default function LiveDemo() {
-  const [login, setLogin] = useState('dispatcher1')
-  const [password, setPassword] = useState('')
-  const [token, setToken] = useState('')
-  const [detail, setDetail] = useState<CallDetail | null>(null)
+export default function LiveDemo({ token, detail, setDetail }: { token: string; detail: CallDetail | null; setDetail: Dispatch<SetStateAction<CallDetail | null>> }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [callerDevice, setCallerDevice] = useState('')
   const [dispatcherDevice, setDispatcherDevice] = useState('')
-  const [mode, setMode] = useState<'live' | 'wav'>('live')
+  const [mode, setMode] = useState<'live' | 'caller_only' | 'wav' | 'manual'>('live')
   const [callerWav, setCallerWav] = useState<File | null>(null)
   const [dispatcherWav, setDispatcherWav] = useState<File | null>(null)
   const capture = useRef<LiveCapture | null>(null)
   useEffect(() => () => capture.current?.dispose(), [])
-  async function authenticate() {
-    setBusy(true); setMessage('')
-    try {
-      const data = await request<LoginResponse>('/auth/login', undefined, { login, password })
-      if (data.user.role !== 'dispatcher') throw new Error('Нужна учётная запись диспетчера')
-      setToken(data.access_token); setPassword('')
-    } catch (e) { setMessage(String(e)); setPassword('') } finally { setBusy(false) }
-  }
   async function start() {
     setBusy(true); setMessage(''); capture.current?.dispose()
     try {
@@ -53,25 +43,36 @@ export default function LiveDemo() {
         const response = await fetch('/api/v1/shifts/start', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
         if (!response.ok) throw new Error('Не удалось открыть смену')
       }
-      const call = await request<CallDetail>('/calls', token, { source: mode === 'wav' ? 'demo_replay' : 'dual_channel' })
+      const call = await request<CallDetail>('/calls', token, { source: mode === 'manual' ? 'manual' : mode === 'wav' ? 'demo_replay' : 'dual_channel' })
       setDetail(call)
-      capture.current = await startLiveCapture({ token, callId: call.call.id, ...(replay ? { replay } : { devices: { caller: callerDevice, dispatcher: dispatcherDevice } }),
-        onSnapshot: next => setDetail(previous => !previous || next.revision >= previous.revision ? next : previous),
+      if (mode === 'manual') return
+      capture.current = await startLiveCapture({ token, callId: call.call.id, ...(replay ? { replay } : mode === 'caller_only' ? { callerOnly: callerDevice } : { devices: { caller: callerDevice, dispatcher: dispatcherDevice } }),
+        onSnapshot: next => setDetail(previous => previous?.call.id === next.call.id && next.revision >= previous.revision ? next : previous),
         onError: setMessage })
+    } catch (e) { setMessage(microphoneError(e)) } finally { setBusy(false) }
+  }
+  async function sample() {
+    setBusy(true); setMessage('')
+    try {
+      const tracks = await Promise.all([
+        fetch(new URL('../../demo/audio/first-call-caller.wav', import.meta.url)),
+        fetch(new URL('../../demo/audio/first-call-dispatcher.wav', import.meta.url)),
+      ])
+      if (tracks.some(track => !track.ok)) throw Error('Не удалось загрузить учебные дорожки')
+      setCallerWav(new File([await tracks[0].arrayBuffer()], 'first-call-caller.wav'))
+      setDispatcherWav(new File([await tracks[1].arrayBuffer()], 'first-call-dispatcher.wav'))
     } catch (e) { setMessage(String(e)) } finally { setBusy(false) }
   }
   async function discoverMicrophones() {
     setBusy(true); setMessage('')
-    let permission: MediaStream | undefined
     try {
-      permission = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'audioinput' && device.deviceId && !['default', 'communications'].includes(device.deviceId))
+      const inputs = await discoverAudioInputs(navigator.mediaDevices, window.isSecureContext)
       setDevices(inputs)
       setCallerDevice(inputs[0]?.deviceId ?? '')
       setDispatcherDevice(inputs[1]?.deviceId ?? '')
-      if (inputs.length < 2) setMessage('Подключите два физических микрофона и обновите список')
-    } catch (e) { setMessage(String(e)) } finally {
-      permission?.getTracks().forEach(track => track.stop())
+      if (!inputs.length) setMessage('Не найдено ни одного доступного микрофона')
+      else if (inputs.length === 1) setMessage('Найден один микрофон. Выберите «Проверка одного микрофона» или подключите второй для полного демо.')
+    } catch (e) { setDevices([]); setCallerDevice(''); setDispatcherDevice(''); setMessage(microphoneError(e)) } finally {
       setBusy(false)
     }
   }
@@ -87,42 +88,33 @@ export default function LiveDemo() {
     } catch (e) { setMessage(String(e)) } finally { setBusy(false) }
   }
   const active = detail?.call.status === 'active'
-  return <section>
+  return <section className="panel">
     <h2>Учебная демонстрация микрофона</h2>
     <p>Только вымышленные сведения и добровольная реплика эксперта. Не для реальных вызовов.</p>
-    {!token ? <div>
-      <input aria-label="Логин" value={login} onChange={e => setLogin(e.target.value)} />
-      <input aria-label="Пароль" type="password" value={password} onChange={e => setPassword(e.target.value)} />
-      <button disabled={busy || !password} onClick={() => void authenticate()}>Войти</button>
-    </div> : <div>
-      <label>Режим <select disabled={busy || active} value={mode} onChange={e => setMode(e.target.value === 'wav' ? 'wav' : 'live')}>
-        <option value="live">Два микрофона</option><option value="wav">Резерв: две WAV-дорожки</option>
+    <div>
+      <label>Режим <select disabled={busy || active} value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
+        <option value="live">Два микрофона</option><option value="caller_only">Проверка одного микрофона (только заявитель)</option><option value="wav">Резерв: две WAV-дорожки</option><option value="manual">Ручной ввод</option>
       </select></label>
-      {mode === 'live' ? <div><button disabled={busy || active} onClick={() => void discoverMicrophones()}>Обновить список микрофонов</button>
+      {mode === 'live' || mode === 'caller_only' ? <div><button disabled={busy || active} onClick={() => void discoverMicrophones()}>Разрешить доступ и обнаружить микрофоны</button>
+      <p>Доступно устройств: {devices.length}. {mode === 'caller_only' ? 'Тест ASR, канал диспетчера не записывается.' : 'Для полного демо нужны два разных устройства.'}</p>
       <label>Заявитель <select disabled={busy || active} value={callerDevice} onChange={e => setCallerDevice(e.target.value)}>
         <option value="">Выберите микрофон</option>
         {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Микрофон ${index + 1}`}</option>)}
       </select></label>
-      <label>Диспетчер <select disabled={busy || active} value={dispatcherDevice} onChange={e => setDispatcherDevice(e.target.value)}>
+      {mode === 'live' && <label>Диспетчер <select disabled={busy || active} value={dispatcherDevice} onChange={e => setDispatcherDevice(e.target.value)}>
         <option value="">Выберите микрофон</option>
         {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Микрофон ${index + 1}`}</option>)}
-      </select></label></div> : <div>
+      </select></label>}</div> : mode === 'wav' ? <div>
+        <button type="button" disabled={busy || active} onClick={() => void sample()}>Загрузить учебную запись Ильи</button>
         <label>WAV заявителя <input disabled={busy || active} type="file" accept=".wav,audio/wav" onChange={e => setCallerWav(e.target.files?.[0] ?? null)} /></label>
         <label>WAV диспетчера <input disabled={busy || active} type="file" accept=".wav,audio/wav" onChange={e => setDispatcherWav(e.target.files?.[0] ?? null)} /></label>
-      </div>}
-      <button disabled={busy || active || (mode === 'live' ? !callerDevice || !dispatcherDevice || callerDevice === dispatcherDevice : !callerWav || !dispatcherWav)} onClick={() => void start()}>Начать учебный вызов</button>
+        {callerWav && dispatcherWav && <p>{callerWav.name} · {dispatcherWav.name}</p>}
+      </div> : null}
+      <button className="button button-primary" disabled={busy || active || (mode === 'live' ? !callerDevice || !dispatcherDevice || callerDevice === dispatcherDevice : mode === 'caller_only' ? !callerDevice : mode === 'wav' ? !callerWav || !dispatcherWav : false)} onClick={() => void start()}>Начать учебный вызов</button>
       <button disabled={!active || busy || detail.speech_status !== 'open'} onClick={() => capture.current?.stop()}>Остановить аудио</button>
       <button disabled={busy || !active} onClick={() => void cancel()}>Отменить учебный вызов</button>
-    </div>}
+    </div>
     {message && <p role="alert">{message}</p>}
-    {detail && <div aria-live="polite">
-      <p>Аудиопоток: {detail.speech_status}; версия: {detail.revision}</p>
-      <h3>Финальная расшифровка</h3>
-      <ul>{detail.transcript.map(segment => <li key={segment.id}>{segment.speaker === 'caller' ? 'Заявитель' : 'Диспетчер'}: {segment.text}</li>)}</ul>
-      <h3>Извлечённые данные (проверьте вручную)</h3>
-      <ul>{detail.facts.map(fact => <li key={fact.code}>{fact.code}: {fact.status === 'known' ? String(fact.value) : 'не подтверждено'}</li>)}</ul>
-      {detail.suggestion.reasons.length > 0 && <ul>{detail.suggestion.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
-      <p>Следующий шаг: проверить расшифровку и заполнить карточку. Автоматическая медицинская категория не рассчитывается.</p>
-    </div>}
+    {detail && <p aria-live="polite">Аудиопоток: {detail.speech_status}; версия: {detail.revision}</p>}
   </section>
 }

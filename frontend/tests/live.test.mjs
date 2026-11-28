@@ -113,3 +113,21 @@ test('replay shares acknowledgements and never opens microphones', async t => {
   assert.equal(socket.sent.at(-1).type, 'audio.end')
   capture.dispose()
 })
+
+test('one microphone check sends only caller and ends after its ACK', async t => {
+  const { tracks, worklets, sockets, options } = fixture(t)
+  delete options.devices
+  options.callerOnly = 'c'
+  const capture = await startLiveCapture(options)
+  const socket = sockets[0]
+  socket.receive({ type: 'call.ready', next_seq: { caller: 0, dispatcher: 0 } })
+  socket.receive({ type: 'call.snapshot', data: { speech_status: 'open', call: { status: 'active' } } })
+  assert.equal(tracks.length, 1)
+  assert.equal(worklets.length, 1)
+  worklets[0].emit({ pcm: new ArrayBuffer(8000) })
+  assert.equal(socket.sent.at(-1).data.speaker, 'caller')
+  capture.stop(); worklets[0].emit({ stopped: true })
+  socket.receive({ type: 'audio.ack', speaker: 'caller', seq: 0, next_seq: 1 })
+  assert.equal(socket.sent.at(-1).type, 'audio.end')
+  capture.dispose()
+})

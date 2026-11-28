@@ -1,0 +1,70 @@
+{
+  "fixtures": [
+    {
+      "case": "first_call",
+      "facts": 5,
+      "questions": 4,
+      "status": "insufficient_data",
+      "analysis_ms": 3403.5
+    },
+    {
+      "case": "chest_pain_negation",
+      "facts": 3,
+      "questions": 3,
+      "status": "insufficient_data",
+      "analysis_ms": 1635.5
+    },
+    {
+      "case": "no_matching_scenario",
+      "facts": 0,
+      "questions": 0,
+      "status": "insufficient_data",
+      "analysis_ms": 0.3
+    },
+    {
+      "case": "calibration_dizziness",
+      "facts": 4,
+      "questions": 4,
+      "status": "insufficient_data",
+      "analysis_ms": 2904.2
+    },
+    {
+      "case": "calibration_broken_device",
+      "facts": 0,
+      "questions": 0,
+      "status": "insufficient_data",
+      "analysis_ms": 0.6
+    },
+    {
+      "case": "holdout_chest_and_breath",
+      "facts": 4,
+      "questions": 3,
+      "status": "insufficient_data",
+      "analysis_ms": 3687.5
+    },
+    {
+      "case": "holdout_both_denied",
+      "facts": 2,
+      "questions": 0,
+      "status": "insufficient_data",
+      "analysis_ms": 2054.7
+    },
+    {
+      "case": "holdout_unintelligible",
+      "facts": 0,
+      "questions": 0,
+      "status": "insufficient_data",
+      "analysis_ms": 0.4
+    }
+  ],
+  "replay": {
+    "segments": 9,
+    "facts": 5,
+    "analysis_ms": 3380.1,
+    "priority": null
+  },
+  "stress": {
+    "poor_audio": "insufficient_data",
+    "workload_only_zone": "green"
+  }
+}

@@ -9,6 +9,7 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str
     SECRET_KEY: str = Field(min_length=32, repr=False)
+    WS_ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, gt=0, le=60)
 
     @field_validator("SECRET_KEY")

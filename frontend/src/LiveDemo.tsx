@@ -67,8 +67,8 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
   }
   const active = detail?.call.status === 'active'
   return <section className="panel">
-    <h2>Учебная демонстрация микрофона</h2>
-    <p>Только вымышленные сведения и добровольная реплика эксперта. Не для реальных вызовов.</p>
+    <h2>Подключение микрофонов</h2>
+    <p>Используйте вымышленные сведения для демонстрации; не подключайте реальные экстренные вызовы.</p>
     <div>
       <label>Режим <select disabled={busy || active} value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
         <option value="live">Два микрофона</option><option value="caller_only">Проверка одного микрофона (только заявитель)</option><option value="manual">Ручной ввод</option>
@@ -83,7 +83,7 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
         <option value="">Выберите микрофон</option>
         {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Микрофон ${index + 1}`}</option>)}
       </select></label>}</div> : null}
-      <button className="button button-primary" disabled={busy || active || (mode === 'live' ? !callerDevice || !dispatcherDevice || callerDevice === dispatcherDevice : mode === 'caller_only' ? !callerDevice : false)} onClick={() => void start()}>Начать учебный вызов</button>
+      <button className="button button-primary" disabled={busy || active || (mode === 'live' ? !callerDevice || !dispatcherDevice || callerDevice === dispatcherDevice : mode === 'caller_only' ? !callerDevice : false)} onClick={() => void start()}>Начать вызов</button>
       <button disabled={!active || busy || detail.speech_status !== 'open'} onClick={() => capture.current?.stop()}>Остановить аудио</button>
       <button disabled={busy || !active} onClick={() => void cancel()}>Отменить без карточки</button>
     </div>

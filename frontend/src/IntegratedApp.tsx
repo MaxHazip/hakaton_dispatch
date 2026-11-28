@@ -8,16 +8,17 @@ import { Workspace } from './Workspace'
 import { SupervisorPage } from './Supervisor'
 import type { DemoRoster } from './demoRoster'
 import LiveDemo from './LiveDemo'
-import { factNames, factEditorValue } from './manualChecklist'
 import type { ArchivedCall } from './demo'
-import type { CallCard, CallDetail, CallPage, CallSummary, Dashboard, FactEdit, LoginResponse, PersonalStress, StressHistory, TriageEdit } from './types/contracts'
+import type { CallCard, CallDetail, CallPage, CallSummary, Dashboard, LoginResponse, PersonalStress, StressHistory, TriageEdit } from './types/contracts'
 
 async function api<T>(path: string, token = '', method = 'GET', body?: unknown): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, { method, cache: 'no-store', headers: {
+  let response: Response
+  try { response = await fetch(`/api/v1${path}`, { method, cache: 'no-store', headers: {
     ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
   }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
-  const data = await response.json()
-  if (!response.ok) throw Error(data.error?.message ?? `HTTP ${response.status}`)
+  } catch { throw Error(`Нет связи с сервером: ${method} /api/v1${path}. Проверьте запуск Backend и Vite.`) }
+  const data = await response.json().catch(() => { throw Error(`Некорректный ответ сервера: ${method} /api/v1${path} (HTTP ${response.status})`) })
+  if (!response.ok) throw Error(`${data.error?.message ?? `HTTP ${response.status}`} (${method} ${path})`)
   return data as T
 }
 
@@ -41,35 +42,6 @@ function Login({ onLogin }: { onLogin: (session: LoginResponse) => void }) {
   </main>
 }
 
-function FactEditor({ detail, onSave, initialCode }: { detail: CallDetail; onSave: (code: string, body: FactEdit) => void; initialCode: string }) {
-  const lookup = (code: string) => factEditorValue(detail.facts.find(fact => fact.code === code))
-  const [code, setCode] = useState(initialCode), [value, setValue] = useState(() => lookup(initialCode)), [reason, setReason] = useState('')
-  const [error, setError] = useState('')
-  const bool = ['dizziness', 'chest_pain', 'shortness_of_breath', 'loss_of_consciousness'].includes(code)
-  function submit(event: FormEvent) {
-    event.preventDefault(); setError('')
-    try {
-      let parsed: FactEdit['value'] = null
-      if (value.trim()) {
-        if (bool) { if (!['true','false'].includes(value)) throw Error('Выберите Да или Нет'); parsed = value === 'true' }
-        else if (code === 'blood_pressure') {
-          const parts = value.split('/').map(Number)
-          if (parts.length !== 2 || parts.some(x => !Number.isInteger(x) || x <= 0)) throw Error('Введите пару чисел через /')
-          parsed = { systolic: parts[0], diastolic: parts[1] }
-        } else { parsed = Number(value); if (!Number.isInteger(parsed) || parsed < 0) throw Error('Введите целое число') }
-      }
-      onSave(code, { expected_revision: detail.revision, status: parsed === null ? 'unknown' : 'known', value: parsed, reason })
-    } catch (e) { setError(String(e)) }
-  }
-  return <form id="fact-editor" className="panel decision-form" onSubmit={submit}><h3>Ручное исправление факта</h3>
-    <label>Поле<select value={code} onChange={e => {setCode(e.target.value); setValue(lookup(e.target.value)); setReason('')}}>{Object.entries(factNames).map(([c, label]) => <option key={c} value={c}>{label}</option>)}</select></label>
-    <label>Значение{bool ? <select value={value} onChange={e => setValue(e.target.value)}><option value="">Неизвестно</option><option value="true">Да</option><option value="false">Нет</option></select> : <input value={value} onChange={e => setValue(e.target.value)} placeholder={code === 'blood_pressure' ? 'число/число' : 'Целое число или пусто'} />}</label>
-    <label>Причина<input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>
-    {error && <p role="alert">{error}</p>}
-    <button className="button button-secondary" type="submit">Сохранить факт</button>
-  </form>
-}
-
 function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: () => void }) {
   const token = session.access_token
   const [detail, setDetail] = useState<CallDetail | null>(null), [history, setHistory] = useState<ArchivedCall[]>([])
@@ -79,9 +51,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   const historyRequest = useRef(0)
   const [stress, setStress] = useState<PersonalStress | null>(null), [points, setPoints] = useState<StressHistory['points']>([])
   const [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  const [override, setOverride] = useState(''), [location, setLocation] = useState(''), [phone, setPhone] = useState('')
-  const [editField, setEditField] = useState<{code: string; selection: number} | null>(null)
-  const [contactOpen, setContactOpen] = useState(false)
+  const [override, setOverride] = useState('')
   const shield = useLocation().pathname.endsWith('/shield')
   async function loadHistory() {
     const request = ++historyRequest.current
@@ -121,7 +91,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   const callId = detail?.call.id
   const callStatus = detail?.call.status
   useEffect(() => { void loadHistory(); return () => { historyRequest.current++ } }, [token, view, callStatus])
-  useEffect(() => { setOverride(''); setEditField(null); setContactOpen(false) }, [callId])
+  useEffect(() => { setOverride('') }, [callId])
   useEffect(() => {
     if (!callId || callStatus !== 'active') return
     let stopped = false
@@ -149,12 +119,14 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
     }
     void tick(); return () => { stopped = true; clearTimeout(timer) }
   }, [token])
-  useEffect(() => { setLocation(detail?.contact.location ?? ''); setPhone(detail?.contact.callback_phone ?? '') }, [detail?.call.id, detail?.contact.location, detail?.contact.callback_phone])
   async function update(path: string, body: unknown) {
-    if (!detail || busy) return
+    if (!detail || busy) return false
     setBusy(true); setError('')
-    try { const next = await api<CallDetail>(`/calls/${detail.call.id}${path}`, token, 'PATCH', body); setDetail(old => old?.call.id === next.call.id && next.revision >= old.revision ? next : old) }
-    catch (e) { setError(String(e)) } finally { setBusy(false) }
+    try {
+      const next = await api<CallDetail>(`/calls/${detail.call.id}${path}`, token, 'PATCH', body)
+      setDetail(old => old?.call.id === next.call.id && next.revision >= old.revision ? next : old)
+      return true
+    } catch (e) { setError(String(e)); return false } finally { setBusy(false) }
   }
   async function finish() {
     if (!detail || busy) return
@@ -175,23 +147,12 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
     } catch (e) { setError(String(e)) } finally { setBusy(false) }
   }
   const reviewed = detail?.decision != null && detail.decision.reviewed_analysis_revision === detail.analysis_revision
-  function openFactEditor(code: string) {
-    setContactOpen(false)
-    setEditField(previous => ({ code, selection: (previous?.selection ?? 0) + 1 }))
-  }
   return <Shell user={session.user} stress={stress?.current ?? undefined} connected onLogout={onLogout}>
     {error && <p className="panel form-error" role="alert">{error}</p>}
     <div hidden={shield}>
       <div hidden={view === 'history'}><LiveDemo token={token} detail={detail} setDetail={setDetail} /></div>
-      <Workspace snapshot={detail} history={history} cancelled={cancelled} historyLoading={historyLoading} historyError={historyError} onRefreshHistory={() => void loadHistory()} controlledView={view} onViewChange={setView} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} onEditFact={openFactEditor} manualOverride={override} onManualOverrideChange={setOverride} />
-      {view === 'call' && detail?.call.status === 'active' && <>
-        <div className="call-actions">
-          <button className="button button-secondary" type="button" onClick={() => {setEditField(null); setContactOpen(value => !value)}}>Контакты</button>
-          <button className="button button-secondary" type="button" onClick={() => editField ? setEditField(null) : openFactEditor('age')}>Исправить факт</button>
-        </div>
-        {contactOpen && <form className="panel decision-form" onSubmit={e => {e.preventDefault(); void update('/contact', { expected_revision: detail.revision, contact: {location: location || null, callback_phone: phone || null} })}}><h3>Контакты вызова</h3><label>Учебный адрес<input value={location} onChange={e => setLocation(e.target.value)} /></label><label>Учебный номер<input value={phone} onChange={e => setPhone(e.target.value)} /></label><button className="button button-secondary" disabled={busy}>Сохранить контакт</button><button type="button" className="text-button" onClick={() => setContactOpen(false)}>Закрыть</button></form>}
-        {editField && <div><FactEditor key={`${detail.call.id}:${editField.selection}:${editField.code}`} detail={detail} initialCode={editField.code} onSave={(code, body) => void update(`/facts/${code}`, body)} /><button className="text-button" type="button" onClick={() => setEditField(null)}>Закрыть исправление</button></div>}
-      </>}
+      <Workspace snapshot={detail} history={history} cancelled={cancelled} historyLoading={historyLoading} historyError={historyError} onRefreshHistory={() => void loadHistory()} controlledView={view} onViewChange={setView} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} onSaveFact={async (code, body) => await update(`/facts/${code}`, body)} manualOverride={override} onManualOverrideChange={setOverride} />
+
     </div>
     {shield && <StressPage index={0} onNext={() => {}} livePoints={points} />}
   </Shell>
@@ -215,7 +176,6 @@ function LiveSupervisor({ session, onLogout }: { session: LoginResponse; onLogou
 function Supervisor({ session, onLogout }: { session: LoginResponse; onLogout: () => void }) {
   if (import.meta.env.VITE_SUPERVISOR_LIVE === '1') return <LiveSupervisor session={session} onLogout={onLogout} />
   return <Shell user={session.user} onLogout={onLogout} connected>
-    <p className="demo-label">Учебная витрина · синтетические данные, не измерения сотрудников</p>
     <SupervisorPage />
   </Shell>
 }

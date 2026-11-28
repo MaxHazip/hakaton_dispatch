@@ -48,7 +48,7 @@ export function SupervisorPage({ liveDashboard, liveRoster, onAcknowledge }: { l
         <div className="panel metric"><PhoneCall size={21} /><span>Вызовы за смену</span><strong>{calls}</strong></div>
         <div className="panel metric"><Bell size={21} /><span>Новые оповещения</span><strong>{unread}</strong></div>
       </div>
-      <ShiftChart key={department} points={departmentTrend(selected.map(({ dashboard }) => dashboard))} title={liveDashboard ? 'Нагрузка подразделения за 12 часов' : 'Нагрузка за смену'} caption={liveDashboard ? 'Средний индекс из API; скрытые значения не отображаются' : 'Средний учебный индекс · синтетические данные'} showPeaks />
+      <ShiftChart key={department} points={departmentTrend(selected.map(({ dashboard }) => dashboard))} title={liveDashboard ? 'Нагрузка подразделения за 12 часов' : 'Нагрузка за смену'} caption={liveDashboard ? 'Средний индекс из API; скрытые значения не отображаются' : 'Средний индекс · демонстрационные данные'} showPeaks />
       <div className="supervisor-grid">
         <section className="panel">
           <PanelHeading icon={<Waves size={21} />} title="Распределение по зонам" caption={`Сводка по ${covered} из ${total} сотрудников на смене`} />
@@ -101,7 +101,7 @@ export function SupervisorPage({ liveDashboard, liveRoster, onAcknowledge }: { l
       </section>
       {(!liveDashboard || liveRoster) && (
       <section className="panel">
-        <PanelHeading icon={<Users size={21} />} title="Диспетчеры на смене" caption={liveRoster ? `Синтетическая история из БД · ${timeFormat.format(new Date(liveRoster.measured_at))}` : "Учебные профили и синтетические показатели"} />
+        <PanelHeading icon={<Users size={21} />} title="Диспетчеры на смене" caption={liveRoster ? `Синтетическая история из БД · ${timeFormat.format(new Date(liveRoster.measured_at))}` : "Демонстрационные профили и показатели"} />
         <ul className="dispatcher-grid" aria-label="Учебный список диспетчеров на смене">
           {dispatchers.map(({ departmentName, name, seat, score, zone }) => (
             <li key={seat} className={`dispatcher-card zone-${zone}`}>

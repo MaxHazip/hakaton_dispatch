@@ -8,14 +8,14 @@ import {
 import { demoTurns, priorityNames } from './demo'
 import type { ArchivedCall } from './demo'
 import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
-import type { CallDetail, CallSummary, Fact, Priority, TriageEdit } from './types/contracts'
-import { factNames, manualChecklist } from './manualChecklist'
+import type { CallDetail, CallSummary, Fact, FactEdit, Priority, TriageEdit } from './types/contracts'
+import { factNames, manualChecklist, factEditorValue } from './manualChecklist'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const callLabels = { active: 'Активный вызов', completed: 'Вызов завершён', cancelled: 'Вызов отменён' }
 const analysisLabels = {
   pending: 'Ожидание анализа',
-  ready: 'Категория не определена',
+  ready: 'Предварительная категория',
   insufficient_data: 'Недостаточно данных',
   unavailable: 'ИИ недоступен',
 }
@@ -67,40 +67,83 @@ function Transcript({ snapshot, evidence }: { snapshot: CallDetail; evidence: st
   )
 }
 
-function CallScript({ snapshot, archived = false, connected = false, onEditFact }: { snapshot: CallDetail; archived?: boolean; connected?: boolean; onEditFact?: (code: string) => void }) {
+function InlineFact({ snapshot, code, busy, onSave }: {
+  snapshot: CallDetail
+  code: string
+  busy: boolean
+  onSave: (code: string, body: FactEdit) => Promise<boolean>
+}) {
+  const fact = snapshot.facts.find(item => item.code === code)
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState('')
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const bool = ['dizziness', 'chest_pain', 'shortness_of_breath', 'loss_of_consciousness'].includes(code)
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setError('')
+    try {
+      let parsed: FactEdit['value'] = null
+      if (value.trim()) {
+        if (bool) {
+          if (!['true', 'false'].includes(value)) throw Error('Выберите Да или Нет')
+          parsed = value === 'true'
+        } else if (code === 'blood_pressure') {
+          const parts = value.split('/').map(Number)
+          if (parts.length !== 2 || parts.some(x => !Number.isInteger(x) || x <= 0)) throw Error('Введите два числа через /')
+          parsed = { systolic: parts[0], diastolic: parts[1] }
+        } else {
+          parsed = Number(value)
+          if (!Number.isInteger(parsed) || parsed < 0) throw Error('Введите целое неотрицательное число')
+        }
+      }
+      if (await onSave(code, { expected_revision: snapshot.revision, status: parsed === null ? 'unknown' : 'known', value: parsed, reason: reason.trim() || 'Ручное уточнение диспетчером' })) setEditing(false)
+      else setError('Не удалось сохранить. Проверьте соединение и актуальность данных.')
+    } catch (e) { setError(String(e)) }
+  }
+  return editing ? <form className="inline-fact-form" onSubmit={submit}>
+    {bool ? <select aria-label={factNames[code]} value={value} onChange={event => setValue(event.target.value)}><option value="">Неизвестно</option><option value="true">Да</option><option value="false">Нет</option></select>
+      : <input aria-label={factNames[code]} value={value} onChange={event => setValue(event.target.value)} placeholder={code === 'blood_pressure' ? 'число/число' : 'Число или пусто'} />}
+    <input aria-label="Причина уточнения" placeholder="Причина (необязательно)" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
+    <div className="call-actions"><button type="submit" className="evidence-link" disabled={busy}>Сохранить</button><button type="button" className="text-button" disabled={busy} onClick={() => setEditing(false)}>Отмена</button></div>
+    {error && <small role="alert" className="form-error">{error}</small>}
+  </form> : <button className="evidence-link" type="button" disabled={busy} aria-label={`Исправить: ${factNames[code]}`} onClick={() => {setValue(factEditorValue(fact)); setReason(''); setError(''); setEditing(true)}}>Изменить</button>
+}
+
+function CallScript({ snapshot, archived = false, connected = false, onSaveFact, busy = false }: {
+  snapshot: CallDetail
+  archived?: boolean
+  connected?: boolean
+  onSaveFact?: (code: string, body: FactEdit) => Promise<boolean>
+  busy?: boolean
+}) {
   const hasCurrentScript = snapshot.scenario_id != null && snapshot.scenario_version != null && snapshot.script_steps.length > 0 && snapshot.questions.length > 0 && snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision
-  if (connected && !hasCurrentScript) return (
-    <section className="panel script-panel">
-      <PanelHeading icon={<MessageCircleQuestion size={21} />} title="Учебный список полей" caption="Ручной ввод; порядок не определяет срочность" />
-      <ul className="fact-list">
-        {manualChecklist(snapshot.facts, snapshot.transcript).map(item => <li key={item.code}><span>{item.label}</span><strong>{item.status}{item.ambiguous.map((entry, index) => <small className="ambiguous-quote" key={`${entry.id}-${index}`}>В записи: «{entry.text}»</small>)}</strong>{!archived && snapshot.call.status === 'active' && onEditFact && <button className="evidence-link" type="button" aria-label={`Исправить: ${item.label}`} onClick={() => onEditFact(item.code)}>Изменить</button>}</li>)}
+  const next = snapshot.questions.find(item => item.status !== 'answered')
+  return <>
+    {connected && <section className="panel script-panel">
+      <PanelHeading icon={<ClipboardList size={21} />} title="Поля вызова" caption="Проверка и уточнение данных" />
+      <ul className="fact-list inline-facts">
+        {manualChecklist(snapshot.facts, snapshot.transcript).map(item => <li key={item.code}>
+          <span>{item.label}</span>
+          <strong>{item.fact?.status === 'known' ? formatFact(item.fact) : item.status}{item.fact?.status === 'known' && <small>{item.status}</small>}{item.ambiguous.map((entry, index) => <small className="ambiguous-quote" key={`${entry.id}-${index}`}>В записи: «{entry.text}»</small>)}</strong>
+          {!archived && snapshot.call.status === 'active' && onSaveFact && <InlineFact key={`${snapshot.call.id}:${item.code}`} snapshot={snapshot} code={item.code} busy={busy} onSave={onSaveFact} />}
+        </li>)}
       </ul>
-      <p className="analysis-reason">Подходящий учебный шаблон из базы знаний пока не найден. Это поля карточки, а не медицинская рекомендация.</p>
-    </section>
-  )
-  const next = snapshot.questions.find((item) => item.status !== 'answered')
-  return (
+    </section>}
     <section className="panel script-panel">
-      <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Скрипт разговора'} caption={connected ? 'Вопросы из версионированной базы знаний; не клинический протокол' : 'Учебный порядок уточнений'} />
-      <ol className="script-list">
+      <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Подсказки диспетчеру'} caption={connected ? 'Вопросы из базы знаний (не клинический протокол)' : 'Порядок уточнений'} />
+      {connected && !hasCurrentScript ? <p className="analysis-reason">{snapshot.suggestion.status === 'pending' ? 'Ожидание анализа.' : 'Подходящий сценарий пока не найден. Подробности в результатах анализа.'}</p> : <ol className="script-list">
         {snapshot.questions.map((question, index) => {
           const current = question.id === next?.id && snapshot.call.status === 'active'
-          return (
-            <li className={current ? 'script-current' : undefined} key={question.id} aria-current={current ? 'step' : undefined}>
-              <span className="step-number">{question.status === 'answered' ? <Check size={15} /> : index + 1}</span>
-              <div>{current && <small>Следующее незаполненное поле</small>}<strong>{question.text}</strong></div>
-            </li>
-          )
+          return <li className={current ? 'script-current' : undefined} key={question.id} aria-current={current ? 'step' : undefined}>
+            <span className="step-number">{question.status === 'answered' ? <Check size={15} /> : index + 1}</span>
+            <div>{current && <small>Следующее незаполненное поле</small>}<strong>{question.text}</strong>{question.status === 'needs_review' && <small>Проверьте противоречие</small>}</div>
+          </li>
         })}
-      </ol>
-      {!archived && <div className="reply-note">
-        <strong>Как ответить</strong>
-        <p>{next
-          ? '«Я вас слышу. Уточню несколько деталей и запишу ваши ответы».'
-          : 'Кратко повторите записанные сведения и попросите заявителя подтвердить их.'}</p>
-      </div>}
+      </ol>}
     </section>
-  )
+  </>
 }
 
 function FactList({ snapshot, onEvidence }: { snapshot: CallDetail; onEvidence: (id: string) => void }) {
@@ -245,7 +288,7 @@ function HistoryView({ records, cancelled, activeId, connected, loading, error, 
   </>
 }
 
-export function Workspace({ snapshot, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false, onRetryAnalysis, retryBusy = false, onEditFact, controlledView, onViewChange, cancelled = [], historyLoading = false, historyError = '', onRefreshHistory, manualOverride, onManualOverrideChange }: {
+export function Workspace({ snapshot, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false, onRetryAnalysis, retryBusy = false, onSaveFact, controlledView, onViewChange, cancelled = [], historyLoading = false, historyError = '', onRefreshHistory, manualOverride, onManualOverrideChange }: {
   snapshot: CallDetail | null
   history: ArchivedCall[]
   reviewed: boolean
@@ -259,7 +302,7 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
   connected?: boolean
   onRetryAnalysis?: () => void
   retryBusy?: boolean
-  onEditFact?: (code: string) => void
+  onSaveFact?: (code: string, body: FactEdit) => Promise<boolean>
   controlledView?: 'call' | 'history'
   onViewChange?: (view: 'call' | 'history') => void
   cancelled?: CallSummary[]
@@ -295,12 +338,12 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
       </div>
       {view === 'history' ? (
         <HistoryView records={history} cancelled={cancelled} activeId={finished ? snapshot?.call.id ?? null : null} connected={connected} loading={historyLoading} error={historyError} onRefresh={onRefreshHistory} />
-      ) : !snapshot ? <p className="panel empty-message">Начните новый учебный вызов.</p> : (
+      ) : !snapshot ? <p className="panel empty-message">Начните новый вызов.</p> : (
         <>
           <section className="panel call-banner" aria-label="Текущий вызов">
             <div className="call-banner-title">
               <span className="call-banner-icon"><PhoneCall size={22} /></span>
-              <div><h2>Вызов № {snapshot.call.id.slice(-4)}</h2><p>{callLabels[snapshot.call.status]} · Учебный звонок</p></div>
+              <div><h2>Вызов № {snapshot.call.id.slice(-4)}</h2><p>{callLabels[snapshot.call.status]}</p></div>
             </div>
             <div className="call-actions">
               {finished ? (
@@ -322,10 +365,10 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
               <FactList snapshot={snapshot} onEvidence={showEvidence} />
             </div>
             <div className="call-column">
-              <CallScript snapshot={snapshot} connected={connected} onEditFact={onEditFact} />
+              <CallScript snapshot={snapshot} connected={connected} onSaveFact={onSaveFact} busy={retryBusy} />
               <section className="panel urgency-panel">
                 <PanelHeading icon={<Sparkles size={20} />} title="Предварительная срочность" />
-                <div role="status"><ZoneBadge zone="unknown" label="Только ручное решение" /></div>
+                <div role="status"><ZoneBadge zone={snapshot.suggestion.priority ?? "unknown"} label={snapshot.suggestion.priority ? undefined : "Категория не подтверждена"} /></div>
                 <p className="analysis-reason">Анализ: {analysisLabels[snapshot.suggestion.status]}</p>
                 {connected && <p className="analysis-reason">Обработано: {snapshot.analyzed_input_revision ?? '—'} / {snapshot.analysis_input_revision}</p>}
                 {connected && !finished && snapshot.analysis_input_revision > 0 && ['pending', 'unavailable'].includes(snapshot.suggestion.status) && onRetryAnalysis && (

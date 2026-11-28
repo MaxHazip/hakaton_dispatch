@@ -71,7 +71,7 @@ export function Shell({ user, stress, onLogout, children, connected = false }: {
       </header>
       <main className="app-main">
         <div className="top-bar">
-          <span className="demo-label"><i /> {connected ? 'Учебная система · API' : 'Мок-режим'}</span>
+          {!connected && <span className="demo-label">Демонстрационные данные</span>}
           {stress && (
             <Link className="self-widget" to="/dispatcher/shield" aria-label={`Личный индикатор: ${zoneNames[stress.result.zone]}`}>
               <HeartPulse size={17} />

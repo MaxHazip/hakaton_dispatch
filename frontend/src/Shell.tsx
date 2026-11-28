@@ -1,15 +1,23 @@
 import type { ReactNode } from 'react'
-import {
-  Activity,
-  Building2,
-  Headphones,
-  HeartPulse,
-  LogOut,
-  PhoneCall,
-  ShieldCheck,
-} from 'lucide-react'
+import { Building2, Headphones, HeartPulse, LogOut, PhoneCall, ShieldCheck } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 import type { StressPoint, User, Zone } from './types/contracts'
+
+const brandMark = new URL('./assets/dispatch-mark.svg', import.meta.url).href
+
+export function Brand() {
+  return (
+    <div className="app-brand">
+      <span>
+        <img src={brandMark} alt="" width="40" height="32" />
+      </span>
+      <div>
+        <strong>Диспетчерская</strong>
+        <small>Служба скорой помощи</small>
+      </div>
+    </div>
+  )
+}
 
 export const zoneNames: Record<Zone, string> = {
   green: 'Зелёная зона',
@@ -84,15 +92,7 @@ export function Shell({
   return (
     <div className="app-layout">
       <header className="app-header">
-        <div className="app-brand">
-          <span>
-            <Activity size={19} />
-          </span>
-          <div>
-            <strong>Диспетчерская</strong>
-            <small>Служба скорой помощи</small>
-          </div>
-        </div>
+        <Brand />
         <nav className="header-nav" aria-label="Разделы приложения">
           <div className="header-tabs">
             {isSupervisor ? (

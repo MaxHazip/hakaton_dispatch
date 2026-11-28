@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Activity, ArrowRight, Headphones, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Headphones, ShieldCheck } from 'lucide-react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import {
   archiveCall,
@@ -12,7 +12,7 @@ import {
   mockUnavailable,
   startingCall,
 } from './demo'
-import { Shell } from './Shell'
+import { Brand, Shell } from './Shell'
 import { StressPage } from './Stress'
 import { SupervisorPage } from './Supervisor'
 import { firstStressIndex, stressTimeline } from './stressDemo'
@@ -43,15 +43,7 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
   return (
     <main className="login-shell">
       <section className="login-visual" aria-labelledby="login-brand">
-        <div className="app-brand">
-          <span>
-            <Activity size={24} />
-          </span>
-          <div>
-            <strong>Диспетчерская</strong>
-            <small>Служба скорой помощи</small>
-          </div>
-        </div>
+        <Brand />
         <div className="login-intro">
           <h1 id="login-brand">Рабочее место диспетчера</h1>
           <p>Вызовы, поддержка разговора и состояние смены.</p>

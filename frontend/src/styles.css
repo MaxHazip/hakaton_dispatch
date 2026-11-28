@@ -203,8 +203,6 @@ textarea::placeholder {
   width: 31px;
   height: 31px;
   border-radius: 8px;
-  background: #ffffff23;
-  color: #f4fbff;
 }
 .app-brand {
   display: flex;
@@ -219,8 +217,12 @@ textarea::placeholder {
   place-items: center;
   flex: 0 0 auto;
   border-radius: 12px;
-  color: #e8faff;
-  background: #247693;
+  background: #ccecf8;
+}
+.app-brand img {
+  display: block;
+  width: 62%;
+  height: auto;
 }
 .app-brand strong,
 .profile strong {

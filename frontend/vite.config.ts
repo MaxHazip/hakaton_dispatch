@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
-      host: '127.0.0.1',
+      host: '0.0.0.0',
       port: 5173,
       strictPort: true,
       fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../contracts/examples', import.meta.url)), fileURLToPath(new URL('../demo/audio', import.meta.url))] },

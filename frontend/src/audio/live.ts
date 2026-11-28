@@ -1,4 +1,4 @@
-import type { AudioChunk, CallDetail, CallServerFrame, Speaker } from '../types/contracts'
+import type { AudioChunk, CallDetail, CallServerFrame, Speaker, WSTranscriptPartial } from '../types/contracts'
 
 export interface LiveCapture {
   stop(): void
@@ -8,8 +8,22 @@ export interface LiveCapture {
 interface BaseOptions {
   callId: string
   token: string
+  onPartial?(partial: WSTranscriptPartial): void
+  onClearPartials?(callId: string): void
+  onMetrics?(metrics: AudioMetrics): void
   onSnapshot(detail: CallDetail): void
   onError(message: string): void
+}
+
+interface AudioMetrics {
+  chunks: number
+  pending: number
+  queuePeak: number
+  pcmMsPerSecond: number
+  ackMeanMs: number
+  ackMaxMs: number
+  captureToAckMaxMs: number
+  backpressure: number
 }
 type Options = BaseOptions & (
     | {
@@ -55,6 +69,7 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
   }
   const microphones: MediaStream[] = []
   const ownedStreams: MediaStream[] = []
+  let snapshot: CallDetail | undefined
   let context: AudioContext | undefined
   let socket: WebSocket | undefined
   const channels: { speaker: Speaker; source: MediaStreamAudioSourceNode; worklet: AudioWorkletNode }[] = []
@@ -66,7 +81,22 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
   let replayTimer: ReturnType<typeof setTimeout> | undefined
   let stopping = false, ended = false, disposed = false, ready = false, normal = false, inFlight = false
   const next = { caller: { seq: 0, time: 0 }, dispatcher: { seq: 0, time: 0 } }
-  const pending: AudioChunk[] = []
+  const pending: { chunk: AudioChunk; capturedAt: number }[] = []
+  let beganAt: number | undefined
+  let chunks = 0, audioMs = 0, queuePeak = 0, backpressure = 0
+  let sentAt = 0, ackCount = 0, ackTotalMs = 0, ackMaxMs = 0, captureToAckMaxMs = 0
+  function reportMetrics() {
+    if (beganAt === undefined) return
+    const metrics = {
+      chunks, pending: pending.length, queuePeak, backpressure,
+      pcmMsPerSecond: Math.round(audioMs * 1000 / Math.max(1, performance.now() - beganAt)),
+      ackMeanMs: Math.round(ackTotalMs / Math.max(1, ackCount)),
+      ackMaxMs: Math.round(ackMaxMs),
+      captureToAckMaxMs: Math.round(captureToAckMaxMs),
+    }
+    console.debug('[audio-stream]', metrics)
+    options.onMetrics?.(metrics)
+  }
   function stopMedia() {
     ownedStreams.forEach(stream => {
         stream.getTracks().forEach(track => {
@@ -87,10 +117,12 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
   function dispose() {
     if (disposed) return
     disposed = true
+    reportMetrics()
     clearInterval(ping); clearTimeout(retry); clearTimeout(readyTimer); clearTimeout(ackTimer); clearTimeout(replayTimer)
     stopMedia()
     if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     pending.length = 0
+    options.onClearPartials?.(options.callId)
   }
   function fail(message: string) {
     if (!disposed && !normal) options.onError(message)
@@ -103,7 +135,8 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     if (!ready || disposed || inFlight) return
     if (pending.length) {
       inFlight = true
-      send({ type: 'audio.chunk', data: pending[0] })
+      sentAt = performance.now()
+      send({ type: 'audio.chunk', data: pending[0].chunk })
       ackTimer = setTimeout(() => fail('Сервер не подтвердил аудиочанк'), 15000)
     } else if (stopping && ended) {
       send({ type: 'audio.end' })
@@ -114,15 +147,26 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     if (disposed || normal) return
     if (pending.length >= 20) { fail('Распознавание не успевает за аудио; используйте ручной режим'); return }
     const counter = next[speaker]
-    pending.push({ call_id: options.callId, speaker, seq: counter.seq++, start_ms: counter.time,
-      pcm_s16le_b64: base64(pcm) })
+    const capturedAt = performance.now()
+    beganAt ??= capturedAt
+    pending.push({ capturedAt, chunk: { call_id: options.callId, speaker, seq: counter.seq++, start_ms: counter.time,
+      pcm_s16le_b64: base64(pcm) } })
+    chunks++
+    audioMs += pcm.byteLength / 32
+    queuePeak = Math.max(queuePeak, pending.length)
     counter.time += pcm.byteLength / 32
     pump()
   }
   function replayNext() {
     if (!options.replay || disposed || stopping) return
     const start = next.caller.time * 32, remaining = options.replay.caller.byteLength - start
-    if (!remaining) { stopping = true; ended = true; pump(); return }
+    if (!remaining) {
+      stopping = true
+      ended = true
+      options.onClearPartials?.(options.callId)
+      pump()
+      return
+    }
     const length = remaining <= 8000 + 640 ? remaining : 8000
     for (const speaker of speakers) enqueue(speaker, options.replay[speaker].slice(start, start + length))
     if (!disposed) replayTimer = setTimeout(replayNext, length / 32)
@@ -159,6 +203,9 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
                         audio: {
                             deviceId: { exact: deviceId },
                             channelCount: 1,
+                            echoCancellation: true,
+                            noiseSuppression: true,
+                            autoGainControl: true,
                         },
                     })
 
@@ -228,20 +275,31 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     socket.onclose = () => { if (!disposed && !normal) fail('Соединение разорвано; проверьте состояние вызова') }
     socket.onerror = () => fail('Ошибка подключения аудиопотока')
     socket.onmessage = ({ data }) => {
+      if (disposed) return
       let frame: CallServerFrame
       try { frame = JSON.parse(data) as CallServerFrame } catch { fail('Некорректный ответ сервера'); return }
       if (frame.type === 'call.ready') {
         if (speakers.some(speaker => frame.next_seq[speaker] !== 0)) { fail('Начните новый учебный вызов'); return }
         ready = true
+      } else if (frame.type === 'transcript.partial') {
+        if (!stopping && snapshot?.speech_status === 'open' && snapshot.call.status === 'active'
+            && frame.call_id === options.callId && speakers.includes(frame.speaker)) {
+          options.onPartial?.(frame)
+        }
       } else if (frame.type === 'call.snapshot') {
-        options.onSnapshot(frame.data)
-        if (frame.data.speech_status === 'failed') { fail('Распознавание недоступно; возможен ручной режим'); return }
+        if (snapshot && frame.data.revision < snapshot.revision) return
+        snapshot = frame.data
+        options.onSnapshot(snapshot)
+        if (snapshot.speech_status !== 'open' || snapshot.call.status !== 'active') {
+          options.onClearPartials?.(options.callId)
+        }
         if (frame.data.speech_status === 'complete' || frame.data.call.status !== 'active') {
           normal = true; dispose(); return
         }
+        if (frame.data.speech_status === 'failed') { fail('Распознавание недоступно; возможен ручной режим'); return }
         if (ready && !ping && !stopping) {
           clearTimeout(readyTimer)
-          ping = setInterval(() => send({ type: 'ping' }), 20000)
+          ping = setInterval(() => { send({ type: 'ping' }); reportMetrics() }, 20000)
           if (options.replay) replayNext()
           else {
             channels.forEach(({ source, worklet }) => source.connect(worklet))
@@ -249,12 +307,20 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
           }
         }
       } else if (frame.type === 'audio.ack' && pending.length) {
-        if (frame.speaker !== pending[0].speaker || frame.seq !== pending[0].seq || frame.next_seq !== frame.seq + 1) { fail('Нарушена последовательность ACK'); return }
+        const { chunk, capturedAt } = pending[0]
+        if (frame.speaker !== chunk.speaker || frame.seq !== chunk.seq || frame.next_seq !== frame.seq + 1) { fail('Нарушена последовательность ACK'); return }
+        const now = performance.now()
+        const ackMs = now - sentAt
+        ackCount++
+        ackTotalMs += ackMs
+        ackMaxMs = Math.max(ackMaxMs, ackMs)
+        captureToAckMaxMs = Math.max(captureToAckMaxMs, now - capturedAt)
         clearTimeout(retry)
         clearTimeout(ackTimer)
         pending.shift(); inFlight = false; pump()
       } else if (frame.type === 'error') {
         if (frame.error.code === 'AUDIO_BACKPRESSURE' && pending.length) {
+          backpressure++
           clearTimeout(retry)
           clearTimeout(ackTimer)
           retry = setTimeout(() => { inFlight = false; pump() }, 250)
@@ -265,6 +331,7 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     return { stop() { if (!stopping && !disposed) {
       if (!ping) { fail('Аудиопоток ещё не запущен'); return }
       stopping = true
+      options.onClearPartials?.(options.callId)
       if (options.replay) { clearTimeout(replayTimer); ended = true; pump() }
       else channels.forEach(({worklet}) => worklet.port.postMessage('stop'))
     } }, dispose }

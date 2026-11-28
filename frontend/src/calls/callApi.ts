@@ -3,6 +3,15 @@ import type {
     Shift,
 } from '../types/contracts'
 
+export class CallRequestError extends Error {
+    readonly code: string | undefined
+
+    constructor(message: string, code: string | undefined) {
+        super(message)
+        this.code = code
+    }
+}
+
 async function request<T>(
     path: string,
     token: string,
@@ -30,9 +39,10 @@ async function request<T>(
     const data = await response.json()
 
     if (!response.ok) {
-        throw new Error(
+        throw new CallRequestError(
             data.error?.message
             ?? `Ошибка HTTP ${response.status}`,
+            data.error?.code,
         )
     }
 

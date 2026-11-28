@@ -12,6 +12,7 @@ import logging
 import time
 from backend.app.ai.acoustics import BYTES_PER_MS, VOICE_RMS, DispatcherAcoustics
 from backend.app.ai.ports import AIUnavailable
+from backend.app.schemas.models import WSTranscriptPartial
 from backend.app.schemas.models import AudioChunk, Speaker, SpeechBatch, TranscriptSegment
 logger = logging.getLogger(__name__)
 _FRAME_MS = 20
@@ -19,6 +20,8 @@ _END_SILENCE_MS = 450
 _LEADING_AUDIO_BYTES = 160 * BYTES_PER_MS
 _TRAILING_AUDIO_MS = 160
 _MAX_WINDOW_MS = 3000
+_PARTIAL_MIN_MS = 1000
+_PARTIAL_INTERVAL_MS = 750
 
 
 def _is_voiced(pcm: bytes) -> bool:
@@ -47,7 +50,8 @@ class _Channel:
     preceding_silence: bytes = b""
     accepted: list[tuple[int, bytes]] = field(default_factory=list)
     acoustics: DispatcherAcoustics | None = None
-
+    partial_start_ms: int = -1
+    partial_end_ms: int = -1
     def append(self, pcm: bytes, start_ms: int) -> list[_Window]:
         windows = []
         if start_ms > self.end_ms:
@@ -125,23 +129,23 @@ class FasterWhisperSpeech:
             if self._gpu_warmed_up:
                 return
 
-        import numpy as np
+            import numpy as np
 
-        audio = np.zeros(16000, dtype=np.float32)
+            audio = np.zeros(16000, dtype=np.float32)
 
-        segments, _ = self._model.transcribe(
-            audio,
-            language="ru",
-            beam_size=1,
-            temperature=0.0,
-            vad_filter=False,
-            condition_on_previous_text=False,
-        )
+            segments, _ = self._model.transcribe(
+                audio,
+                language="ru",
+                beam_size=1,
+                temperature=0.0,
+                vad_filter=False,
+                condition_on_previous_text=False,
+            )
 
-        list(segments)
+            list(segments)
 
-        self._gpu_warmed_up = True            
-    
+            self._gpu_warmed_up = True
+
     async def open(self, call_id: UUID) -> None:
         async with self._operations:
             if call_id in self._calls:
@@ -149,37 +153,135 @@ class FasterWhisperSpeech:
             await self.warmup()
             self._calls[call_id] = {"caller": _Channel(), "dispatcher": _Channel(acoustics=DispatcherAcoustics())}
 
+
     async def push(self, chunk: AudioChunk) -> list[SpeechBatch]:
         async with self._operations:
             channels = self._require_call(chunk.call_id)
             active = channels[chunk.speaker]
             next_seq = len(active.accepted)
+
             if chunk.seq > next_seq:
                 raise ValueError("AUDIO_SEQ_GAP")
-            pcm = base64.b64decode(chunk.pcm_s16le_b64, validate=True)
-            signature = (chunk.start_ms, sha256(pcm).digest())
+
+            pcm = base64.b64decode(
+                chunk.pcm_s16le_b64,
+                validate=True,
+            )
+
+            signature = (
+                chunk.start_ms,
+                sha256(pcm).digest(),
+            )
+
             if chunk.seq < next_seq:
                 if active.accepted[chunk.seq] != signature:
                     raise ValueError("AUDIO_SEQ_CONFLICT")
                 return []
-            if chunk.start_ms < active.end_ms:
-                raise ValueError("Speech channel chunks must not overlap")
 
-            # Commit the window and sequence only after all inference for this chunk succeeds.
-            candidate = replace(active, pcm=active.pcm.copy())
-            windows = candidate.append(pcm, chunk.start_ms)
-            batches = await self._batches(chunk.call_id, [(chunk.speaker, window) for window in windows])
+            if chunk.start_ms < active.end_ms:
+                raise ValueError(
+                    "Speech channel chunks must not overlap"
+                )
+
+            candidate = replace(
+                active,
+                pcm=active.pcm.copy(),
+            )
+
+            windows = candidate.append(
+                pcm,
+                chunk.start_ms,
+            )
+
+            batches = await self._batches(
+                chunk.call_id,
+                [
+                    (chunk.speaker, window)
+                    for window in windows
+                ],
+            )
+
             if candidate.acoustics is not None:
-                segments = batches[0].final_segments if batches else []
-                candidate.acoustics, update = await candidate.acoustics.advance(pcm, chunk.start_ms, segments)
+                segments = (
+                    batches[0].final_segments
+                    if batches else []
+                )
+
+                candidate.acoustics, update = (
+                    await candidate.acoustics.advance(
+                        pcm,
+                        chunk.start_ms,
+                        segments,
+                    )
+                )
+
                 if update is not None:
                     if batches:
                         batches[0].dispatcher_acoustics = update
                     else:
-                        batches = [SpeechBatch(call_id=chunk.call_id, dispatcher_acoustics=update)]
+                        batches = [
+                            SpeechBatch(
+                                call_id=chunk.call_id,
+                                dispatcher_acoustics=update,
+                            )
+                        ]
+
             candidate.accepted.append(signature)
             channels[chunk.speaker] = candidate
+
             return batches
+
+    async def preview(
+        self,
+        call_id: UUID,
+        speaker: Speaker,
+        *,
+        allow_inference: bool = True,
+    ) -> WSTranscriptPartial | None:
+        async with self._operations:
+            channels = self._require_call(call_id)
+            channel = channels[speaker]
+
+            if channel.partial_start_ms != -1 and (
+                not channel.pcm or channel.partial_start_ms != channel.start_ms
+            ):
+                closed_start = channel.partial_start_ms
+                channel.partial_start_ms = -1
+                channel.partial_end_ms = -1
+                return WSTranscriptPartial(call_id=call_id, speaker=speaker, start_ms=closed_start)
+
+            duration_ms = len(channel.pcm) // BYTES_PER_MS
+            if not allow_inference or duration_ms < _PARTIAL_MIN_MS:
+                return None
+            end_ms = channel.start_ms + duration_ms
+            if channel.partial_end_ms != -1 and end_ms - channel.partial_end_ms < _PARTIAL_INTERVAL_MS:
+                return None
+
+            window = _Window(channel.start_ms, bytes(channel.pcm))
+            segments = await asyncio.to_thread(
+                self._transcribe,
+                call_id,
+                speaker,
+                window,
+            )
+
+            text = " ".join(
+                segment.text for segment in segments
+            ).strip()[:4000]
+
+            channel.partial_start_ms = window.start_ms
+            channel.partial_end_ms = window.end_ms
+
+            if not text:
+                return None
+
+            return WSTranscriptPartial(
+                call_id=call_id,
+                speaker=speaker,
+                start_ms=window.start_ms,
+                text=text,
+            )
+
 
     async def flush(self, call_id: UUID) -> list[SpeechBatch]:
         async with self._operations:
@@ -229,7 +331,6 @@ class FasterWhisperSpeech:
                     condition_on_previous_text=False,
 
                     repetition_penalty=1.15,
-                    no_repeat_ngram_size=3,
 
                     vad_filter=True,
                     vad_parameters={
@@ -247,6 +348,13 @@ class FasterWhisperSpeech:
                 next_start = window.start_ms
                 window_end = window.end_ms
                 for result in recognized:
+                    # At temperature 0 Whisper does not retry a suspect decode.
+                    # Preserve confidently spoken repetitions, even if their text compresses well.
+                    if getattr(result, "avg_logprob", 0.0) < -1.0 and (
+                        getattr(result, "compression_ratio", 0.0) > 2.4
+                        or getattr(result, "no_speech_prob", 0.0) > 0.6
+                    ):
+                        continue
                     start_ms = max(next_start, window.start_ms + round(result.start * 1000))
                     end_ms = min(window_end, window.start_ms + round(result.end * 1000))
                     text = result.text.strip()

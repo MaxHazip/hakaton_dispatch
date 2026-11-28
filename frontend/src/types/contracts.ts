@@ -407,6 +407,14 @@ export interface WSCallSnapshot {
   data: CallDetail;
 }
 
+export interface WSTranscriptPartial {
+  type: "transcript.partial";
+  call_id: string;
+  speaker: "caller" | "dispatcher";
+  start_ms: number | null;
+  text: string;
+}
+
 export interface WSStress {
   type: "stress.updated";
   data: PersonalStress;
@@ -421,7 +429,7 @@ export type CallClientFrame = WSAuth | WSAudio | WSAudioEnd | WSPing;
 
 export type ReadClientFrame = WSAuth | WSPing;
 
-export type CallServerFrame = WSAuthed | WSError | WSPong | WSCallReady | WSAck | WSCallSnapshot;
+export type CallServerFrame = WSAuthed | WSError | WSPong | WSCallReady | WSAck | WSCallSnapshot | WSTranscriptPartial;
 
 export type MeServerFrame = WSAuthed | WSError | WSPong | WSStress;
 

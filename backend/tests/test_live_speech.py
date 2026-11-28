@@ -1,7 +1,10 @@
 import asyncio
 import base64
 from datetime import UTC, datetime
+from threading import Event
 from uuid import uuid4
+
+import pytest
 
 from backend.app.ai.local_speech import WindowSpeechPort
 from backend.app.schemas.models import AudioChunk, TranscriptSegment
@@ -41,13 +44,14 @@ def test_extracts_only_explicit_self_report_and_preserves_unknown():
     assert extract_explicit_age([first, segment("Мне 31 год")]).status == "conflict"
 
 
-def test_live_ws_accepts_dual_channel(monkeypatch):
+@pytest.mark.parametrize("with_preview,slow_snapshot", [(False, False), (True, False), (False, True)])
+def test_live_ws_accepts_dual_channel(monkeypatch, with_preview, slow_snapshot):
     from fastapi.testclient import TestClient
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:5432/test")
     monkeypatch.setenv("SECRET_KEY", "unit-test-only-not-for-production-1234")
     from backend.app.main import app
     from backend.app.core.security import create_access_token
-    from backend.app.schemas.models import CallDetail, CallSummary, Contact, TriageSuggestion
+    from backend.app.schemas.models import CallDetail, CallSummary, Contact, TriageSuggestion, WSTranscriptPartial
     from backend.app.websocket import calls
 
     call_id, dispatcher_id = uuid4(), uuid4()
@@ -59,23 +63,67 @@ def test_live_ws_accepts_dual_channel(monkeypatch):
 
     class Store:
         def __init__(self, *_): pass
-        async def snapshot(self): return detail.model_copy(deep=True)
+        reads = 0
+        delayed_snapshot_started = Event()
+        release_snapshot = Event()
+        delayed_snapshot_finished = False
+
+        async def snapshot(self):
+            Store.reads += 1
+            if slow_snapshot and Store.reads == 2:
+                Store.delayed_snapshot_started.set()
+                await asyncio.to_thread(Store.release_snapshot.wait, 1)
+                Store.delayed_snapshot_finished = True
+            return detail.model_copy(deep=True)
         async def transition(self, status, batches=()):
             if detail.speech_status != status:
                 detail.speech_status = status
                 detail.revision += 1
             return True
 
+    class PreviewPort(WindowSpeechPort):
+        closed = False
+
+        async def push(self, audio):
+            self.closed = audio.speaker == "caller" and audio.seq == 1
+            return await super().push(audio)
+
+        async def preview(self, call_id, speaker, *, allow_inference):
+            if self.closed or allow_inference:
+                return WSTranscriptPartial(call_id=call_id, speaker=speaker, start_ms=0,
+                                           text="" if self.closed else "Preview")
+            return None
+
     monkeypatch.setattr(calls, "SpeechStore", Store)
-    monkeypatch.setattr(app.state, "speech_port_factory", lambda: WindowSpeechPort(lambda _: []), raising=False)
+    monkeypatch.setattr(app.state, "speech_port_factory", lambda: (PreviewPort if with_preview else WindowSpeechPort)(lambda _: []), raising=False)
     token, _ = create_access_token(dispatcher_id)
-    with TestClient(app) as client, client.websocket_connect(f"/ws/v1/calls/{call_id}", headers={"Origin": "http://localhost:5173"}) as ws:
+    client = TestClient(app)
+    with client.websocket_connect(f"/ws/v1/calls/{call_id}", headers={"Origin": "http://localhost:5173"}) as ws:
         ws.send_json({"type": "auth", "access_token": token})
         assert ws.receive_json()["type"] == "auth.ok"
         assert ws.receive_json()["type"] == "call.ready"
         assert ws.receive_json()["type"] == "call.snapshot"
+        if slow_snapshot:
+            assert Store.delayed_snapshot_started.wait(2)
         ws.send_json({"type": "audio.chunk", "data": chunk(call_id, 0, 0).model_dump(mode="json")})
         assert ws.receive_json()["type"] == "audio.ack"
+        if slow_snapshot:
+            assert not Store.delayed_snapshot_finished, "Audio ACK waited for an unrelated snapshot"
+            Store.release_snapshot.set()
+        if with_preview:
+            first = ws.receive_json()
+            assert (first["type"], first["speaker"]) == ("transcript.partial", "caller")
+            assert detail.revision == 0
+            ws.send_json({"type": "audio.chunk", "data": chunk(call_id, 0, 0, "dispatcher").model_dump(mode="json")})
+            assert ws.receive_json()["type"] == "audio.ack"
+            second = ws.receive_json()
+            assert (second["type"], second["speaker"]) == ("transcript.partial", "dispatcher")
+            ws.send_json({"type": "audio.chunk", "data": chunk(call_id, 1, 500).model_dump(mode="json")})
+            assert ws.receive_json()["type"] == "audio.ack"
+            clear = ws.receive_json()
+            assert (clear["type"], clear["speaker"], clear["start_ms"], clear["text"]) == (
+                "transcript.partial", "caller", 0, "",
+            )
         ws.send_json({"type": "audio.end"})
         for _ in range(4):
             frame = ws.receive_json()

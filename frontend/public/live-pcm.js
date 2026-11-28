@@ -6,10 +6,14 @@ class LivePcm extends AudioWorkletProcessor {
     this.used = 0
     this.stopped = false
     this.port.onmessage = ({ data }) => {
-      if (data !== 'stop') return
+      if (data !== 'stop' || this.stopped) return
       this.stopped = true
-      const whole = Math.floor(this.used / 16) * 16
-      if (whole >= 320) this.emit(whole)
+      if (this.used) {
+        // The wire format requires whole milliseconds and at least 20 ms.
+        const padded = Math.max(320, Math.ceil(this.used / 16) * 16)
+        this.samples.fill(0, this.used, padded)
+        this.emit(padded)
+      }
       this.port.postMessage({ stopped: true })
     }
   }

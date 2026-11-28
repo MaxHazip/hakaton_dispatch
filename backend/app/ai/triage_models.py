@@ -83,7 +83,7 @@ class LocalOllama:
                 if response.status != 200:
                     raise AIUnavailable("Local model request failed")
                 payload = json.loads(response.read(128 * 1024))
-            return Observations.model_validate_json(payload["message"]["content"])
+            return Observations.model_validate_json(payload["message"]["content"], strict=True)
         except (OSError, HTTPException, ValueError, KeyError, TypeError):
             raise AIUnavailable("Local fact model did not return valid data") from None
         finally:

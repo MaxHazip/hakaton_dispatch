@@ -1,5 +1,6 @@
 import asyncio
 import os
+from unittest.mock import AsyncMock
 
 
 def test_configured_ai_lifespan_connects_ports(monkeypatch, tmp_path):
@@ -24,6 +25,8 @@ def test_configured_ai_lifespan_connects_ports(monkeypatch, tmp_path):
         await asyncio.Event().wait()
     monkeypatch.setattr(main, "create_local_triage", load)
     monkeypatch.setattr(main, "measurement_loop", measure)
+    warmup = AsyncMock()
+    monkeypatch.setattr(FasterWhisperSpeech, "warmup", warmup)
     monkeypatch.setattr(main.settings, "ASR_MODEL_PATH", tmp_path)
     monkeypatch.setattr(main.settings, "AI_E5_MODEL_PATH", tmp_path)
     monkeypatch.setattr(main.settings, "DEMO_STRESS_DISPATCHER_IDS", [uuid4()])
@@ -36,6 +39,7 @@ def test_configured_ai_lifespan_connects_ports(monkeypatch, tmp_path):
         async with main.lifespan(main.app):
             assert main.app.state.analysis_coordinator.port is fake_triage
             assert isinstance(main.app.state.speech_port_factory(), FasterWhisperSpeech)
+            warmup.assert_awaited_once()
             await asyncio.sleep(0)
             from backend.app.ai.stress import ExperimentalStress
             assert isinstance(seen[0][0], ExperimentalStress)

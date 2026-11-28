@@ -1,5 +1,6 @@
 import {
     useEffect,
+    useLayoutEffect,
     useRef,
     useState,
 } from 'react'
@@ -13,6 +14,7 @@ import { CallPanel } from './CallPanel'
 import { useVoiceCall } from './useVoiceCall'
 
 import {
+    CallRequestError,
     createVoiceCall,
     ensureShift,
 } from './callApi'
@@ -20,10 +22,12 @@ import {
 import { startLiveCapture } from '../audio/live'
 import type { LiveCapture } from '../audio/live'
 
-import type { CallDetail } from '../types/contracts'
+import type { CallDetail, WSTranscriptPartial } from '../types/contracts'
 
 interface DispatcherCallProps {
     token: string
+    onPartial(partial: WSTranscriptPartial): void
+    onClearPartials(callId: string): void
 
     detail: CallDetail | null
 
@@ -53,6 +57,8 @@ export function DispatcherCall({
     token,
     detail,
     setDetail,
+    onPartial,
+    onClearPartials,
 }: DispatcherCallProps) {
     const voice = useVoiceCall()
 
@@ -70,9 +76,11 @@ export function DispatcherCall({
 
     const detailRef = useRef(detail)
 
-    const startingRef = useRef(false)
+    const analysisSession = useRef<symbol | null>(null)
+    const retryAfterClose = useRef<(() => void) | null>(null)
+    const currentCapture = useRef<{ callId: string; capture: LiveCapture } | null>(null)
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         detailRef.current = detail
     }, [detail])
 
@@ -84,31 +92,21 @@ export function DispatcherCall({
             return
         }
 
+        const session = Symbol()
+        analysisSession.current = session
         let cancelled = false
-        let capture: LiveCapture | null = null
-
-        let failed = false
-        let completed = false
+        let starting = false
+        let analysisCallId: string | undefined
 
         async function startAnalysis() {
-            if (startingRef.current) {
+            if (cancelled || starting || analysisCallId) {
                 return
             }
 
+            retryAfterClose.current = null
             setAnalysisError('')
-
-            if (
-                detailRef.current?.call.status === 'active'
-            ) {
-                setAnalysisState('error')
-
-                setAnalysisError(
-                    'Сначала завершите предыдущий вызов. '
-                    + 'Голосовой разговор продолжится без AI.',
-                )
-
-                return
-            }
+            // The server arbitrates creation. The Workspace snapshot only detects a later close.
+            const previousCall = detailRef.current?.call
 
             const streams = getStreams()
 
@@ -118,7 +116,7 @@ export function DispatcherCall({
                 return
             }
 
-            startingRef.current = true
+            starting = true
             setAnalysisState('starting')
 
             try {
@@ -128,15 +126,23 @@ export function DispatcherCall({
 
                 const call = await createVoiceCall(token)
 
-                detailRef.current = call
-                setDetail(call)
-
+                analysisCallId = call.call.id
+                setDetail(previous => {
+                    if (previous?.call.id === call.call.id && previous.revision > call.revision) return previous
+                    if (analysisSession.current !== session && previous?.call.status === 'active') return previous
+                    return call
+                })
                 if (cancelled) {
-                    setAnalysisState('idle')
                     return
                 }
 
-                capture = await startLiveCapture({
+                const priorCapture = currentCapture.current
+                if (priorCapture && priorCapture.callId !== call.call.id) {
+                    currentCapture.current = null
+                    priorCapture.capture.dispose()
+                }
+
+                const capture = await startLiveCapture({
                     token,
 
                     callId: call.call.id,
@@ -146,6 +152,10 @@ export function DispatcherCall({
                         dispatcher: streams.local,
                     },
 
+                    onPartial(partial) {
+                        if (!cancelled) onPartial(partial)
+                    },
+                    onClearPartials,
                     onSnapshot(next) {
                         setDetail(previous => {
                             if (
@@ -165,32 +175,29 @@ export function DispatcherCall({
                             return next
                         })
 
-                        if (
-                            next.speech_status === 'complete'
-                        ) {
-                            completed = true
+                        const latest = detailRef.current
+                        if (analysisSession.current !== session
+                            || (latest?.call.id === next.call.id && latest.revision > next.revision)) return
+
+                        if (next.call.status !== 'active' || next.speech_status === 'complete') {
+                            if (currentCapture.current?.callId === next.call.id) currentCapture.current = null
                             setAnalysisState('complete')
                         } else if (
                             next.speech_status === 'failed'
                         ) {
-                            failed = true
                             setAnalysisState('error')
                         } else if (
                             next.speech_status === 'draining'
                         ) {
                             setAnalysisState('stopping')
-                        } else if (
-                            !cancelled
-                            && !failed
-                            && !completed
-                        ) {
+                        } else if (!cancelled) {
                             setAnalysisState('active')
                         }
                     },
 
                     onError(message) {
-                        failed = true
-
+                        if (currentCapture.current?.callId === call.call.id) currentCapture.current = null
+                        if (analysisSession.current !== session) return
                         setAnalysisError(message)
                         setAnalysisState('error')
                     },
@@ -198,17 +205,33 @@ export function DispatcherCall({
 
                 if (cancelled) {
                     capture.stop()
+                } else if (detailRef.current?.call.id === call.call.id
+                    && (detailRef.current.call.status !== 'active' || detailRef.current.speech_status === 'complete'
+                        || detailRef.current.speech_status === 'failed')) {
+                    capture.dispose()
+                } else {
+                    currentCapture.current = { callId: call.call.id, capture }
                 }
 
             } catch (error) {
-                failed = true
-
                 if (!cancelled) {
-                    setAnalysisError(String(error))
+                    if (error instanceof CallRequestError && error.code === 'CALL_ACTIVE') {
+                        setAnalysisError('Сначала завершите предыдущий вызов. Голосовой разговор продолжится без AI.')
+                        retryAfterClose.current = () => {
+                            const latest = detailRef.current?.call
+                            if (latest && latest.status !== 'active'
+                                && (latest.id !== previousCall?.id || latest.status !== previousCall.status)) {
+                                void startAnalysis()
+                            }
+                        }
+                    } else {
+                        setAnalysisError(String(error))
+                    }
                     setAnalysisState('error')
                 }
             } finally {
-                startingRef.current = false
+                starting = false
+                if (!cancelled) retryAfterClose.current?.()
             }
         }
 
@@ -216,10 +239,13 @@ export function DispatcherCall({
 
         return () => {
             cancelled = true
+            retryAfterClose.current = null
+            if (analysisCallId) onClearPartials(analysisCallId)
 
-            if (capture && !failed && !completed) {
+            const running = currentCapture.current
+            if (running && running.callId === analysisCallId) {
                 setAnalysisState('stopping')
-                capture.stop()
+                running.capture.stop()
             }
         }
 
@@ -229,7 +255,22 @@ export function DispatcherCall({
         getStreams,
         token,
         setDetail,
+        onPartial,
+        onClearPartials,
     ])
+
+    useEffect(() => {
+        const running = currentCapture.current
+        if (running && (detail?.call.id !== running.callId || detail.call.status !== 'active'
+            || detail.speech_status === 'complete' || detail.speech_status === 'failed')) {
+            currentCapture.current = null
+            running.capture.dispose()
+            if (detail?.call.id === running.callId) {
+                setAnalysisState(detail.call.status === 'active' && detail.speech_status === 'failed' ? 'error' : 'complete')
+            }
+        }
+        retryAfterClose.current?.()
+    }, [detail?.call.id, detail?.call.status, detail?.speech_status])
 
     return (
         <div>

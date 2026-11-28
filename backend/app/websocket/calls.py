@@ -1,5 +1,6 @@
 """Authenticated demo/live call stream; one active connection per call per process."""
 import asyncio
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -18,6 +19,9 @@ from backend.app.websocket.speech_worker import SpeechWorker
 router = APIRouter()
 frames = TypeAdapter(CallClientFrame)
 active_calls: set[UUID] = set()
+logger = logging.getLogger(__name__)
+SNAPSHOT_INTERVAL = 0.25
+METRICS_INTERVAL = 10
 
 
 async def receive_frame(ws: WebSocket):
@@ -43,6 +47,16 @@ async def send_error(ws, exc: AppError):
     await send(ws, WSError(error=ErrorBody(code=exc.code, message=exc.message, retryable=exc.retryable)))
 
 
+def log_metrics(call_id, buffer, worker, elapsed, snapshot_ms, send_ms):
+    logger.info(
+        "Audio intake call=%s chunks=%d queue=%d/%d peak=%d backpressure=%d pcm_ms_per_second=%.0f "
+        "snapshot_max_ms=%.1f snapshot_send_max_ms=%.1f worker=%s",
+        call_id, buffer.accepted, buffer.queue.qsize(), buffer.queue.maxsize, buffer.peak_depth,
+        buffer.backpressure, buffer.audio_ms / max(elapsed, 0.001), snapshot_ms, send_ms,
+        worker.metrics if worker is not None else {},
+    )
+
+
 @router.websocket("/ws/v1/calls/{call_id}")
 async def call_stream(ws: WebSocket, call_id: UUID):
     origin = ws.headers.get("origin")
@@ -51,8 +65,12 @@ async def call_stream(ws: WebSocket, call_id: UUID):
         return
     await ws.accept()
     claimed = False
-    worker = receive_task = None
+    worker = receiver = publisher = None
     store = buffer = None
+    speech_worker = None
+    last_partials = {}
+    intake_started = None
+    snapshot_ms = snapshot_send_ms = 0.0
     try:
         try:
             first = await asyncio.wait_for(receive_frame(ws), timeout=5)
@@ -90,7 +108,16 @@ async def call_stream(ws: WebSocket, call_id: UUID):
                     await store.transition("failed")
                     detail = await store.snapshot()
                 else:
-                    worker = asyncio.create_task(SpeechWorker(buffer, store, port, timeout=settings.ASR_TIMEOUT_SECONDS).run())
+                    speech_worker = SpeechWorker(
+                        buffer,
+                        store,
+                        port,
+                        timeout=settings.ASR_TIMEOUT_SECONDS,
+                    )
+
+                    worker = asyncio.create_task(
+                        speech_worker.run()
+                    )
         elif detail.call.status == "active" and detail.speech_status == "draining":
             await store.transition("failed")
             detail = await store.snapshot()
@@ -98,49 +125,100 @@ async def call_stream(ws: WebSocket, call_id: UUID):
         await send(ws, WSCallSnapshot(data=detail))
         last_revision = detail.revision
         loop = asyncio.get_running_loop()
-        last_message = loop.time()
-        receive_task = asyncio.create_task(receive_frame(ws))
-        while True:
-            done, _ = await asyncio.wait({receive_task}, timeout=0.5)
-            decode_access_token(token)
-            detail = await store.snapshot()
-            if detail.revision != last_revision:
-                last_revision = detail.revision
-                await send(ws, WSCallSnapshot(data=detail))
-            if worker is not None and worker.done():
-                worker.result()
-            if not done:
-                if loop.time() - last_message > 45:
-                    await ws.close(code=1001)
-                    return
-                continue
-            last_message = loop.time()
-            try:
-                frame = receive_task.result()
-                if isinstance(frame, WSPing):
-                    await send(ws, WSPong())
-                elif isinstance(frame, WSAuth):
-                    raise AppError(400, "BAD_REQUEST", "Повторная авторизация не поддерживается")
-                elif isinstance(frame, (WSAudio, WSAudioEnd)):
-                    if isinstance(frame, WSAudioEnd) and buffer.ended:
-                        receive_task = asyncio.create_task(receive_frame(ws))
-                        continue
-                    if (worker is None or worker.done() or detail.call.status != "active"
-                            or detail.call.source not in ("demo_replay", "dual_channel") or detail.speech_status not in ("open", "draining")):
-                        raise AppError(409, "AUDIO_ENDED", "Аудиопоток недоступен; используйте ручной режим")
-                    if isinstance(frame, WSAudio):
-                        await send(ws, buffer.accept(frame.data))
-                    else:
-                        if not buffer.ended:
+        intake_started = loop.time()
+        send_lock = asyncio.Lock()
+
+        async def send_ordered(frame):
+            async with send_lock:
+                await send(ws, frame)
+
+        async def close_ordered(code):
+            async with send_lock:
+                await ws.close(code=code)
+
+        async def receive_audio():
+            while True:
+                try:
+                    async with asyncio.timeout(45):
+                        frame = await receive_frame(ws)
+                    decode_access_token(token)
+                    if isinstance(frame, WSPing):
+                        await send_ordered(WSPong())
+                    elif isinstance(frame, WSAuth):
+                        raise AppError(400, "BAD_REQUEST", "????????? ??????????? ?? ??????????????")
+                    elif isinstance(frame, (WSAudio, WSAudioEnd)):
+                        if isinstance(frame, WSAudioEnd) and buffer.ended:
+                            continue
+                        if (worker is None or worker.done() or detail.call.status != "active"
+                                or detail.call.source not in ("demo_replay", "dual_channel")
+                                or detail.speech_status not in ("open", "draining")):
+                            raise AppError(409, "AUDIO_ENDED", "?????????? ??????????; ??????????? ?????? ?????")
+                        if isinstance(frame, WSAudio):
+                            await send_ordered(buffer.accept(frame.data))
+                        else:
                             buffer.end()
-                else:
-                    raise AppError(400, "BAD_REQUEST", "Неподдерживаемый кадр")
-            except AppError as exc:
-                await send_error(ws, exc)
-                if exc.status_code == 413:
-                    await ws.close(code=1009)
+                except TimeoutError:
+                    await close_ordered(1001)
                     return
-            receive_task = asyncio.create_task(receive_frame(ws))
+                except AppError as exc:
+                    await send_ordered(WSError(error=ErrorBody(code=exc.code, message=exc.message, retryable=exc.retryable)))
+                    if exc.status_code in (401, 413):
+                        await close_ordered(1008 if exc.status_code == 401 else 1009)
+                        return
+
+        async def publish_updates():
+            nonlocal detail, last_revision, snapshot_ms, snapshot_send_ms
+            next_metrics = loop.time() + METRICS_INTERVAL
+            while True:
+                if speech_worker is not None:
+                    try:
+                        async with asyncio.timeout(SNAPSHOT_INTERVAL):
+                            await speech_worker.partial_changed.wait()
+                    except TimeoutError:
+                        pass
+                    speech_worker.partial_changed.clear()
+                    partials = tuple(speech_worker.partials.values())
+                else:
+                    await asyncio.sleep(SNAPSHOT_INTERVAL)
+                    partials = ()
+                decode_access_token(token)
+                started = loop.time()
+                detail = await store.snapshot()
+                snapshot_ms = max(snapshot_ms, (loop.time() - started) * 1000)
+                if detail.revision != last_revision:
+                    last_revision = detail.revision
+                    started = loop.time()
+                    await send_ordered(WSCallSnapshot(data=detail))
+                    snapshot_send_ms = max(snapshot_send_ms, (loop.time() - started) * 1000)
+                if detail.call.status != "active":
+                    return
+                if speech_worker is not None and detail.speech_status == "open" and not buffer.ended:
+                    for partial in partials:
+                        if (speech_worker.partials.get(partial.speaker) is partial
+                                and last_partials.get(partial.speaker) != partial
+                                and not any(
+                                    partial.text and partial.start_ms is not None
+                                    and segment.speaker == partial.speaker and segment.end_ms > partial.start_ms
+                                    for segment in detail.transcript
+                                )):
+                            await send_ordered(partial)
+                            last_partials[partial.speaker] = partial
+                if worker is not None and worker.done():
+                    worker.result()
+                if loop.time() >= next_metrics:
+                    log_metrics(call_id, buffer, speech_worker, loop.time() - intake_started, snapshot_ms, snapshot_send_ms)
+                    next_metrics = loop.time() + METRICS_INTERVAL
+
+        # Intake has no database or ASR await between decoding an audio frame and sending its ACK.
+        receiver = asyncio.create_task(receive_audio())
+        publisher = asyncio.create_task(publish_updates())
+        done, pending = await asyncio.wait({receiver, publisher}, return_when=asyncio.FIRST_COMPLETED)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        for task in done:
+            task.result()
     except WebSocketDisconnect:
         pass
     except AppError as exc:
@@ -153,9 +231,13 @@ async def call_stream(ws: WebSocket, call_id: UUID):
         except (RuntimeError, WebSocketDisconnect, OSError):
             pass
     finally:
-        if receive_task is not None:
-            receive_task.cancel()
-            await asyncio.gather(receive_task, return_exceptions=True)
+        pending = [task for task in (receiver, publisher) if task is not None]
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        if intake_started is not None:
+            log_metrics(call_id, buffer, speech_worker, loop.time() - intake_started, snapshot_ms, snapshot_send_ms)
         if worker is not None:
             worker.cancel()
             await asyncio.gather(worker, return_exceptions=True)

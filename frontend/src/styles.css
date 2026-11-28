@@ -394,6 +394,8 @@ textarea::placeholder { color: #5d7384; }
 .segment-dispatcher .segment-icon { color: var(--azure-dark); background: #d5edf8; }
 .segment header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #3e5d72; font-size: .73rem; }
 .segment p { margin-top: 4px; font-size: .85rem; line-height: 1.4; }
+.segment-provisional p { color: #486579; font-style: italic; }
+.segment-provisional small { color: #486579; font-size: .72rem; }
 .script-list { display: grid; gap: 6px; }
 .script-list li { min-height: 44px; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: center; padding: 8px; border: 1px solid #e2edf3; border-radius: 10px; }
 .script-list li.script-current { border-color: #89c7df; background: linear-gradient(110deg, #dff3fc, #edf8fc); box-shadow: inset 3px 0 #2994be; }

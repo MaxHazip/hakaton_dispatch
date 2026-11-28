@@ -6,6 +6,7 @@ No raw audio is written to disk by this module.
 from asyncio import Queue, QueueFull
 import base64
 import hashlib
+from time import monotonic
 from uuid import UUID
 
 from backend.app.core.errors import AppError
@@ -23,6 +24,8 @@ class AudioBuffer:
         self._end_ms = {"caller": 0, "dispatcher": 0}
         self._digests: dict[tuple[str, int], bytes] = {}
         self._ended = False
+        self.accepted = self.audio_ms = self.peak_depth = self.backpressure = 0
+        self.enqueued_at: dict[tuple[str, int], float] = {}
 
     @property
     def next_seq(self) -> NextSeq:
@@ -54,7 +57,12 @@ class AudioBuffer:
         try:
             self.queue.put_nowait(chunk)
         except QueueFull as exc:
+            self.backpressure += 1
             raise AppError(429, "AUDIO_BACKPRESSURE", "Очередь заполнена", retryable=True) from exc
+        self.enqueued_at[(speaker, seq)] = monotonic()
+        self.accepted += 1
+        self.audio_ms += len(raw) // 32
+        self.peak_depth = max(self.peak_depth, self.queue.qsize())
         self._digests[(speaker, seq)] = digest
         self._next[speaker] += 1
         self._end_ms[speaker] = chunk.start_ms + len(raw) // 32

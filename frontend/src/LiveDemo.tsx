@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
-import type { CallDetail, Shift } from './types/contracts'
+import type { CallDetail, Shift, WSTranscriptPartial } from './types/contracts'
 import { startLiveCapture } from './audio/live'
 import type { LiveCapture } from './audio/live'
 import { readPcmWav } from './audio/wav'
@@ -17,7 +17,11 @@ async function request<T>(path: string, token?: string, body?: unknown): Promise
   return data as T
 }
 
-export default function LiveDemo({ token, detail, setDetail }: { token: string; detail: CallDetail | null; setDetail: Dispatch<SetStateAction<CallDetail | null>> }) {
+export default function LiveDemo({ token, detail, setDetail, onPartial, onClearPartials }: {
+  token: string; detail: CallDetail | null; setDetail: Dispatch<SetStateAction<CallDetail | null>>
+  onPartial(partial: WSTranscriptPartial): void
+  onClearPartials(callId: string): void
+}) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
@@ -26,10 +30,24 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
   const [mode, setMode] = useState<'live' | 'caller_only' | 'wav' | 'manual'>('live')
   const [callerWav, setCallerWav] = useState<File | null>(null)
   const [dispatcherWav, setDispatcherWav] = useState<File | null>(null)
-  const capture = useRef<LiveCapture | null>(null)
-  useEffect(() => () => capture.current?.dispose(), [])
+  const capture = useRef<{ callId: string; stream: LiveCapture } | null>(null)
+  const latestDetail = useRef(detail)
+  useLayoutEffect(() => { latestDetail.current = detail }, [detail])
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; capture.current?.stream.dispose(); capture.current = null }
+  }, [])
+  useEffect(() => {
+    const running = capture.current
+    if (running && (detail?.call.id !== running.callId || detail.call.status !== 'active'
+        || detail.speech_status === 'complete' || detail.speech_status === 'failed')) {
+      capture.current = null
+      running.stream.dispose()
+    }
+  }, [detail?.call.id, detail?.call.status, detail?.speech_status])
   async function start() {
-    setBusy(true); setMessage(''); capture.current?.dispose()
+    setBusy(true); setMessage(''); capture.current?.stream.dispose(); capture.current = null
     try {
       let replay: { caller: ArrayBuffer; dispatcher: ArrayBuffer } | undefined
       if (mode === 'wav') {
@@ -44,11 +62,18 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
         if (!response.ok) throw new Error('Не удалось открыть смену')
       }
       const call = await request<CallDetail>('/calls', token, { source: mode === 'manual' ? 'manual' : mode === 'wav' ? 'demo_replay' : 'dual_channel' })
+      if (!mounted.current) return
       setDetail(call)
       if (mode === 'manual') return
-      capture.current = await startLiveCapture({ token, callId: call.call.id, ...(replay ? { replay } : mode === 'caller_only' ? { callerOnly: callerDevice } : { devices: { caller: callerDevice, dispatcher: dispatcherDevice } }),
+      const nextCapture = await startLiveCapture({ token, callId: call.call.id, ...(replay ? { replay } : mode === 'caller_only' ? { callerOnly: callerDevice } : { devices: { caller: callerDevice, dispatcher: dispatcherDevice } }),
         onSnapshot: next => setDetail(previous => previous?.call.id === next.call.id && next.revision >= previous.revision ? next : previous),
+        onPartial: partial => { if (mounted.current) onPartial(partial) },
+        onClearPartials,
         onError: setMessage })
+      const latest = latestDetail.current
+      if (mounted.current && !(latest?.call.id === call.call.id && latest.call.status !== 'active')) {
+        capture.current = { callId: call.call.id, stream: nextCapture }
+      } else nextCapture.dispose()
     } catch (e) { setMessage(microphoneError(e)) } finally { setBusy(false) }
   }
   async function sample() {
@@ -78,13 +103,14 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
   }
   async function cancel() {
     if (!detail) return
-    setBusy(true); capture.current?.dispose()
+    setBusy(true)
     try {
       const current = await request<CallDetail>(`/calls/${detail.call.id}`, token)
-      if (current.call.status === 'active') {
-        setDetail(await request<CallDetail>(`/calls/${current.call.id}/cancel`, token,
-          { expected_revision: current.revision, reason: 'Завершение учебной демонстрации' }))
-      } else setDetail(current)
+      const next = current.call.status === 'active'
+        ? await request<CallDetail>(`/calls/${current.call.id}/cancel`, token,
+          { expected_revision: current.revision, reason: 'Завершение учебной демонстрации' })
+        : current
+      setDetail(previous => previous?.call.id === next.call.id && next.revision >= previous.revision ? next : previous)
     } catch (e) { setMessage(String(e)) } finally { setBusy(false) }
   }
   const active = detail?.call.status === 'active'
@@ -111,7 +137,8 @@ export default function LiveDemo({ token, detail, setDetail }: { token: string; 
         {callerWav && dispatcherWav && <p>{callerWav.name} · {dispatcherWav.name}</p>}
       </div> : null}
       <button className="button button-primary" disabled={busy || active || (mode === 'live' ? !callerDevice || !dispatcherDevice || callerDevice === dispatcherDevice : mode === 'caller_only' ? !callerDevice : mode === 'wav' ? !callerWav || !dispatcherWav : false)} onClick={() => void start()}>Начать учебный вызов</button>
-      <button disabled={!active || busy || detail.speech_status !== 'open'} onClick={() => capture.current?.stop()}>Остановить аудио</button>
+      <button disabled={!active || busy || detail.speech_status !== 'open' || capture.current?.callId !== detail.call.id}
+        onClick={() => capture.current?.stream.stop()}>Остановить аудио</button>
       <button disabled={busy || !active} onClick={() => void cancel()}>Отменить учебный вызов</button>
     </div>
     {message && <p role="alert">{message}</p>}

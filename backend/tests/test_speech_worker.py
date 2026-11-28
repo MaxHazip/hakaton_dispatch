@@ -74,3 +74,58 @@ def test_provider_failure_closes_and_discards_queue():
         await buffer.queue.join()
 
     asyncio.run(run())
+
+
+def test_backlog_skips_preview_but_commits_every_audio_chunk():
+    class PreviewPort(Port):
+        def __init__(self):
+            super().__init__()
+            self.preview_allowed = []
+
+        async def preview(self, call_id, speaker, *, allow_inference):
+            self.preview_allowed.append(allow_inference)
+            return None
+
+    async def run():
+        call_id = uuid4()
+        buffer = AudioBuffer(call_id)
+        for seq in range(8):
+            buffer.accept(AudioChunk(call_id=call_id, speaker="caller", seq=seq, start_ms=seq * 20,
+                                     pcm_s16le_b64=base64.b64encode(bytes(640)).decode()))
+        store, port = Store(), PreviewPort()
+        worker = SpeechWorker(buffer, store, port)
+        task = asyncio.create_task(worker.run())
+        await asyncio.wait_for(buffer.queue.join(), timeout=2)
+        buffer.end()
+        await asyncio.wait_for(task, timeout=2)
+        assert port.preview_allowed[:3] == [False, False, False]
+        assert port.preview_allowed[3:] == [True] * 5
+        assert sum(len(batch.final_segments) for _, batches in store.transitions for batch in batches) == 8
+        assert store.transitions[-1][0] == "complete"
+
+    asyncio.run(run())
+
+
+def test_open_chunks_without_results_do_not_take_the_dispatcher_database_lock():
+    class EmptyPort(Port):
+        async def push(self, chunk):
+            self.events.append("push")
+            return []
+
+    async def run():
+        call_id = uuid4()
+        buffer = AudioBuffer(call_id)
+        store, port = Store(), EmptyPort()
+        worker = SpeechWorker(buffer, store, port)
+        for seq in range(4):
+            buffer.accept(AudioChunk(call_id=call_id, speaker="caller", seq=seq, start_ms=seq * 20,
+                                     pcm_s16le_b64=base64.b64encode(bytes(640)).decode()))
+        task = asyncio.create_task(worker.run())
+        await asyncio.wait_for(buffer.queue.join(), timeout=2)
+        assert store.transitions == []
+        assert worker.metrics["processed"] == buffer.accepted == 4
+        buffer.end()
+        await asyncio.wait_for(task, timeout=2)
+        assert store.transitions == [("draining", []), ("complete", [])]
+
+    asyncio.run(run())

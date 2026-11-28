@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Activity, ArrowRight } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -11,7 +11,9 @@ import { CallerPage } from './calls/CallerPage'
 import { DispatcherCall } from './calls/DispatcherCall'
 import type { ArchivedCall } from './demo'
 import type { CallCard, CallDetail, CallPage, Dashboard, FactEdit, LoginResponse, PersonalStress, StressHistory, TriageEdit } from './types/contracts'
-
+import { clearPartialsForCall, retainCallPartials, updatePartial } from './audio/partials'
+import type { PartialTranscripts } from './audio/partials'
+import type { WSTranscriptPartial } from './types/contracts'
 async function api<T>(path: string, token = '', method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`/api/v1${path}`, { method, cache: 'no-store', headers: {
     ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
@@ -69,18 +71,59 @@ function FactEditor({ detail, onSave }: { detail: CallDetail; onSave: (code: str
   </form>
 }
 
+
 function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: () => void }) {
   const token = session.access_token
-  const [detail, setDetail] = useState<CallDetail | null>(null), [history, setHistory] = useState<ArchivedCall[]>([])
-  const [stress, setStress] = useState<PersonalStress | null>(null), [points, setPoints] = useState<StressHistory['points']>([])
-  const [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  const [override, setOverride] = useState(''), [location, setLocation] = useState(''), [phone, setPhone] = useState('')
+
+  const [detail, setDetail] = useState<CallDetail | null>(null)
+  const [history, setHistory] = useState<ArchivedCall[]>([])
+  const [stress, setStress] = useState<PersonalStress | null>(null)
+  const [points, setPoints] = useState<StressHistory['points']>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [override, setOverride] = useState('')
+  const [location, setLocation] = useState('')
+  const [phone, setPhone] = useState('')
+
+  const [partials, setPartials] = useState<PartialTranscripts>({})
+  const openCall = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    openCall.current = detail?.call.status === 'active' && detail.speech_status === 'open' ? detail.call.id : undefined
+  }, [detail])
+  const onPartial = useCallback((partial: WSTranscriptPartial) => {
+    if (openCall.current === partial.call_id) setPartials(previous => updatePartial(previous, partial))
+  }, [])
+  const onClearPartials = useCallback((callId: string) => {
+    setPartials(previous => clearPartialsForCall(previous, callId))
+  }, [])
+  useEffect(() => {
+    setPartials(previous => retainCallPartials(previous, detail))
+  }, [detail])
+
   const shield = useLocation().pathname.endsWith('/shield')
+
   async function loadHistory() {
-    const page = await api<CallPage>('/calls?status=completed&limit=20', token)
-    const records = await Promise.all(page.items.map(async call => ({ snapshot: await api<CallDetail>(`/calls/${call.id}`, token), card: await api<CallCard>(`/calls/${call.id}/card`, token) })))
+    const page = await api<CallPage>(
+      '/calls?status=completed&limit=20',
+      token
+    )
+
+    const records = await Promise.all(
+      page.items.map(async call => ({
+        snapshot: await api<CallDetail>(
+          `/calls/${call.id}`,
+          token
+        ),
+        card: await api<CallCard>(
+          `/calls/${call.id}/card`,
+          token
+        ),
+      }))
+    )
+
     setHistory(records)
   }
+
   useEffect(() => {
     let active = true
     const load = async () => {
@@ -88,7 +131,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
         const page = await api<CallPage>('/calls?status=active', token)
         if (page.items[0] && active) {
           const snapshot = await api<CallDetail>(`/calls/${page.items[0].id}`, token)
-          if (active) setDetail(old => old?.call.id === snapshot.call.id && old.revision > snapshot.revision ? old : snapshot)
+          if (active) setDetail(old => old ?? snapshot)
         }
         if (active) await loadHistory()
       } catch (e) { if (active) setError(String(e)) }
@@ -138,20 +181,19 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
     try {
       const card = await api<CallCard>(`/calls/${detail.call.id}/finish`, token, 'POST', { expected_revision: detail.revision, manual_override_reason: override })
       const next = await api<CallDetail>(`/calls/${detail.call.id}`, token)
-      setDetail(next); setHistory(old => [{card, snapshot: next}, ...old.filter(record => record.card.call_id !== card.call_id)]); setOverride('')
+      setDetail(old => old?.call.id === next.call.id && next.revision >= old.revision ? next : old)
+      setHistory(old => [{card, snapshot: next}, ...old.filter(record => record.card.call_id !== card.call_id)]); setOverride('')
     } catch (e) { setError(String(e)) } finally { setBusy(false) }
   }
   const reviewed = detail?.decision != null && detail.decision.reviewed_analysis_revision === detail.analysis_revision
   return <Shell user={session.user} stress={stress?.current ?? undefined} connected onLogout={onLogout}>
     {error && <p className="panel form-error" role="alert">{error}</p>}
     <div hidden={shield}>
-      <DispatcherCall
-    token={token}
-    detail={detail}
-    setDetail={setDetail}
-/>
-      <LiveDemo token={token} detail={detail} setDetail={setDetail} />
-      {detail && <Workspace snapshot={detail} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} />}
+      <DispatcherCall token={token} detail={detail} setDetail={setDetail}
+        onPartial={onPartial} onClearPartials={onClearPartials} />
+      <LiveDemo token={token} detail={detail} setDetail={setDetail}
+        onPartial={onPartial} onClearPartials={onClearPartials} />
+      {detail && <Workspace snapshot={detail} partials={partials} history={history} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} />}
       {!detail && history.length > 0 && <Workspace snapshot={history[0].snapshot} history={history} reviewed={false} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={() => {}} onFinish={() => {}} />}
       {detail?.call.status === 'active' && <>
         <form className="panel decision-form" onSubmit={e => {e.preventDefault(); void update('/contact', { expected_revision: detail.revision, contact: {location: location || null, callback_phone: phone || null} })}}><h3>Контакт</h3><label>Учебный адрес<input value={location} onChange={e => setLocation(e.target.value)} /></label><label>Учебный номер<input value={phone} onChange={e => setPhone(e.target.value)} /></label><button className="button button-secondary" disabled={busy}>Сохранить контакт</button></form>

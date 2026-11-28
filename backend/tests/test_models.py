@@ -54,7 +54,7 @@ def test_one_active_shift_and_call_constraints():
 def test_initial_migration_offline():
     env = os.environ | {
         "DATABASE_URL": "postgresql+asyncpg://test:test@127.0.0.1:5432/test",
-        "SECRET_KEY": "unit-test-only", "ACCESS_TOKEN_EXPIRE_MINUTES": "60",
+        "SECRET_KEY": "unit-test-only-not-for-production-1234", "ACCESS_TOKEN_EXPIRE_MINUTES": "60",
     }
     result = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head", "--sql"],
                             cwd=ROOT, env=env, capture_output=True, text=True, check=True)

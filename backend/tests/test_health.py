@@ -10,7 +10,7 @@ from sqlalchemy import text
 def backend_modules(monkeypatch):
     if os.getenv("RUN_DB_TESTS") != "1":
         monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:5432/test")
-        monkeypatch.setenv("SECRET_KEY", "unit-test-only")
+        monkeypatch.setenv("SECRET_KEY", "unit-test-only-not-for-production-1234")
         monkeypatch.setenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")
 
     from backend.app import main

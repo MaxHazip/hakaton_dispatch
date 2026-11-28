@@ -27,7 +27,7 @@ poetry run python -m pytest contracts/tests backend/tests -q
 
 ### 2. PostgreSQL
 
-Скопируйте `.env.example` в `.env` (на Linux: `cp .env.example .env`). Пример содержит только учебные локальные параметры. При совместном/внешнем запуске замените пароль и `SECRET_KEY`, согласуйте `DATABASE_URL` с параметрами PostgreSQL; `.env` не коммитится.
+Скопируйте `.env.example` в `.env` (на Linux: `cp .env.example .env`, только если файла ещё нет). Сгенерируйте собственный секрет командой `python -c "import secrets; print(secrets.token_hex(32))"` и установите его в `SECRET_KEY`. Пример содержит только учебные локальные параметры. При совместном/внешнем запуске замените пароль PostgreSQL, согласуйте `DATABASE_URL` с параметрами PostgreSQL; `.env` не коммитится.
 
 Если Docker доступен, из корня:
 
@@ -50,8 +50,13 @@ CREATE DATABASE ems_dispatch OWNER dispatch;
 
 ```bash
 poetry run alembic upgrade head
+poetry run python -m backend.app.seed_demo --demo
 poetry run uvicorn backend.app.main:app --reload
 ```
+
+Seed предназначен только для синтетической локальной базы. Он создаёт `dispatcher1` … `dispatcher5` и `supervisor` в одном отделении. Пароли генерируются отдельно и показываются один раз после успешного коммита; сохраните их безопасно. Повторный запуск не меняет пароли существующих пользователей и не сбрасывает статус активности.
+
+Авторизация: `POST /api/v1/auth/login` с JSON `{"login":"dispatcher1","password":"<пароль из seed>"}`; ответ содержит `access_token`, `token_type`, `expires_in`, `user`. `GET /api/v1/users/me` принимает `Authorization: Bearer <access_token>`. По истечении 60 минут нужно войти повторно. JWT содержит ID пользователя, роль и отделение читаются из БД. Регистрации и refresh token нет. Для будущих маршрутов используйте `CurrentUser` и `require_roles` из `backend.app.core.dependencies`. Перед публичным развёртыванием настройте HTTPS и ограничение частоты login-запросов.
 
 Проверьте [Swagger](http://127.0.0.1:8000/docs), [FastAPI](http://127.0.0.1:8000/health) и [PostgreSQL](http://127.0.0.1:8000/health/db). `/health` возвращает `status: ok` независимо от БД, `/health/db` выполняет `SELECT 1` и возвращает HTTP 503, если подключение недоступно. Начальная миграция создаёт 16 таблиц и включает расширение pgvector. См. [описание ORM](backend/app/models/README.md).
 

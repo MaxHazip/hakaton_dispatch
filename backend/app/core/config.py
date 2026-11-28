@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -7,12 +8,20 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 class Settings(BaseSettings):
 
     DATABASE_URL: str
-    SECRET_KEY: str
-    ACCESS_TOKEN_EXPIRE_MINUTES: int
+    SECRET_KEY: str = Field(min_length=32, repr=False)
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, gt=0, le=60)
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def validate_secret(cls, value: str) -> str:
+        if value == "dev-only-change-this-secret-before-shared-use":
+            raise ValueError("Generate your own random JWT secret")
+        return value
 
     model_config = SettingsConfigDict(
         env_file=ROOT_DIR / ".env",
         env_file_encoding="utf-8",
+        hide_input_in_errors=True,
         extra="ignore",  # .env also contains local PostgreSQL settings
     )
 

@@ -42,6 +42,24 @@ export function reportedSuspicionQuotes(transcript: TranscriptSegment[]) {
     /(?<!\p{L})подозрен[\p{L}]*(?!\p{L})/iu.test(segment.text))
 }
 
+/** Training-only assessment of card data completeness. */
+export function cardReview(facts: Fact[], questionCodes: string[] = []) {
+  const fields = manualChecklist(facts, [], questionCodes)
+  const conflicts = fields.filter(field => field.fact?.status === 'conflict')
+  const missing = fields.filter(field => !field.fact || field.fact.status === 'unknown')
+  const unverified = fields.filter(field => field.fact?.status === 'known' && field.fact.source === 'ai')
+  const checked = fields.filter(field => field.fact?.status === 'known' && field.fact.source === 'dispatcher')
+  const zone = conflicts.length ? 'red' : missing.length || unverified.length ? 'yellow' : 'green'
+  return {
+    zone: zone as 'red' | 'yellow' | 'green',
+    total: fields.length,
+    checked: checked.length,
+    conflicts: conflicts.map(field => field.label),
+    missing: missing.map(field => field.label),
+    unverified: unverified.map(field => field.label),
+  }
+}
+
 export function unresolvedQuestions(questions: Question[], facts: Fact[]) {
   const byCode = new Map(facts.map(fact => [fact.code, fact]))
   return questions.filter(question => {

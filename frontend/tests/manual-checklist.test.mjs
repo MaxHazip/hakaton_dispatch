@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { manualChecklist, factEditorValue, canEditCallFacts, unresolvedQuestions, reportedSuspicionQuotes } from '../src/manualChecklist.ts'
+import { manualChecklist, factEditorValue, canEditCallFacts, unresolvedQuestions, reportedSuspicionQuotes, cardReview } from '../src/manualChecklist.ts'
 import { demoJobs, queuePriority } from '../src/demoQueue.ts'
 
 test('empty snapshot shows all seven fields without default values', () => {
   const rows = manualChecklist([])
   assert.equal(rows.length, 7)
   assert(rows.every(row => row.status === 'Не заполнено' && row.fact === undefined))
+})
+
+test('card review grades data completeness independently of clinical values', () => {
+  assert.equal(cardReview([]).zone, 'yellow')
+  const facts = manualChecklist([]).map(row => ({ code: row.code, status: 'known', source: 'dispatcher', value: false }))
+  assert.equal(cardReview(facts).zone, 'green')
+  const uncertain = facts.map(fact => fact.code === 'age' ? { ...fact, source: 'ai' } : fact)
+  assert.equal(cardReview(uncertain).zone, 'yellow')
+  const conflict = facts.map(fact => fact.code === 'age' ? { ...fact, status: 'conflict', value: null } : fact)
+  assert.equal(cardReview(conflict).zone, 'red')
+  assert.equal(cardReview(facts, ['head_impact']).zone, 'yellow')
 })
 
 test('ambiguous duration and reported suspicion retain source wording', () => {

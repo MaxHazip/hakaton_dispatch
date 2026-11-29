@@ -14,7 +14,7 @@ import { ReferenceSources } from './ReferenceSources'
 import { questionSource } from './questionSources'
 import { callReferenceReading, referenceSections } from './referenceSources'
 import type { CallDetail, CallSummary, Fact, FactEdit, Priority, TriageEdit } from './types/contracts'
-import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields, unresolvedQuestions, reportedSuspicionQuotes } from './manualChecklist'
+import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields, unresolvedQuestions, reportedSuspicionQuotes, cardReview } from './manualChecklist'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const callLabels = { active: 'Активный вызов', completed: 'Вызов завершён', cancelled: 'Вызов отменён' }
@@ -150,12 +150,22 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
   const questions = connected && !archived ? unresolvedQuestions(snapshot.questions, snapshot.facts) : snapshot.questions
   const next = questions.find(item => item.status !== 'answered')
   const fields = manualChecklist(snapshot.facts, snapshot.transcript, hasCurrentScript ? snapshot.questions.map(q => q.fact_code) : [], showAdditional)
+  const review = cardReview(snapshot.facts, hasCurrentScript ? snapshot.questions.map(q => q.fact_code) : [])
   const ambiguousField = fields.find(field => field.ambiguous.length)
   const suspicion = reportedSuspicionQuotes(snapshot.transcript)
   const live = snapshot.call.status === 'active' && !archived
   return <>
     {connected && <section className="panel script-panel call-fields-panel">
       <PanelHeading icon={<ClipboardList size={21} />} title="Поля вызова" caption="Проверка и уточнение данных" />
+      <div className="reply-note" role="status">
+        <strong>Учебная оценка заполнения карточки</strong>
+        <p><ZoneBadge zone={review.zone} label={review.zone === 'red' ? 'Противоречия в данных' : review.zone === 'yellow' ? 'Требуется уточнение' : 'Поля заполнены диспетчером'} /></p>
+        <p>Введено или проверено вручную: {review.checked} из {review.total}.</p>
+        {review.conflicts.length > 0 && <p>Противоречия: {review.conflicts.join(', ')}.</p>}
+        {review.missing.length > 0 && <p>Не заполнено: {review.missing.join(', ')}.</p>}
+        {review.unverified.length > 0 && <p>Проверить извлечённые данные: {review.unverified.join(', ')}.</p>}
+        <p>Оценка качества данных. Клиническую срочность определяет диспетчер.</p>
+      </div>
       {!editable && <p className="analysis-reason">{snapshot.call.status === 'cancelled' ? 'Вызов отменён. Поля доступны только для просмотра. Начните новый вызов для ввода данных.' : snapshot.call.status === 'completed' || archived ? 'Карточка сохранена. Поля доступны только для просмотра.' : 'Редактирование недоступно в этом режиме.'}</p>}
       {editable && <><p className="analysis-reason">Поля можно изменять и после остановки аудио, до сохранения или отмены вызова.</p><button type="button" className="button button-secondary fact-expand" aria-expanded={showAdditional} onClick={() => setShowAdditional(value => !value)}>{showAdditional ? 'Скрыть незаполненные дополнительные поля' : 'Показать дополнительные поля'}</button></>}
       <ul className="fact-list inline-facts">

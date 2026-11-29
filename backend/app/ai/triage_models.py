@@ -44,22 +44,60 @@ class Observations(DTO):
 
 
 EXTRACTION_PROMPT = (
-    "Извлеки явно сообщённые факты из реплик заявителя учебного вызова. Каждая запись содержит code, "
-    "value, номер реплики turn и короткую дословную цитату quote. Пропускай неизвестные и неупомянутые сведения. "
-    "symptoms: dizziness (головокружение), chest_pain (боль в груди), shortness_of_breath (одышка или трудно дышать), "
-    "loss_of_consciousness (потеря сознания). True при наличии симптома, false при явном отрицании этого же симптома. "
-    "Дополнительные поля can_speak_full_sentences, regained_consciousness и head_impact — только явно названное поле "
-    "с ответом да или нет либо с прямым утверждением или отрицанием, без выводов из других сведений. "
-    "numbers: age (возраст в годах) и onset_minutes (сколько минут назад началось). Записывай числа цифрами. "
-    "pressures: blood_pressure как пара systolic и diastolic, только если в цитате сообщены оба числа. "
-    "На реплику «Можете мне помочь?» ответ: {\"symptoms\":[],\"numbers\":[],\"pressures\":[]}. "
-    "Не повторяй одинаковые факты с одинаковыми значениями. "
-    "Для каждого уникального сочетания code и value достаточно одной "
-    "записи с наиболее подходящей исходной цитатой. "
-    "Противоречащие значения сохраняй отдельными записями. "
-    "Используй максимально короткие дословные цитаты. "
-    "Не назначай срочность."
+    "Ты извлекаешь явно сообщённые факты из пронумерованных реплик заявителя. "
+    "Верни JSON с тремя массивами symptoms, numbers, pressures. "
+    "Заполни каждый массив, для которого в репликах есть сведения, даже если остальные массивы пусты. "
+    "Каждая запись: code, value, turn (номер реплики с 1), quote (дословная часть этой реплики). "
+    "numbers: age — возраст человека в годах, onset_minutes — явно указанное время начала в минутах. "
+    "Числа, записанные словами, переводи в целые числа. "
+    "symptoms: dizziness — головокружение, chest_pain — боль в груди, "
+    "shortness_of_breath — одышка, loss_of_consciousness — потеря сознания, "
+    "can_speak_full_sentences — может говорить целыми фразами, "
+    "regained_consciousness — сознание восстановилось, head_impact — удар головой. "
+    "Значение true или false только при явном утверждении или отрицании. "
+    "pressures: blood_pressure — объект с целыми systolic и diastolic, если сообщены оба числа. "
+    "Не выдумывай факты, не ставь диагноз, не назначай срочность. "
+    "Не включай гипотезы, вопросы и неизвестные значения. "
+    "Повторы одного факта с тем же значением объединяй, противоречия сохраняй отдельно. "
+    "Пустой массив означает, что соответствующих сведений нет. "
+    "Все три массива пусты только если не сообщён ни один подходящий факт. "
+    "Примеры ниже — отдельные разговоры, не данные текущего запроса."
 )
+
+
+# Balanced examples: teach the small model both inclusion and abstention.
+# Different ages and phrasing from the smoke test prevent copying its expected answer.
+_EXTRACTION_EXAMPLES = (
+    ("1. Мне сорок два года.", {
+        "symptoms": [], "numbers": [
+            {"code": "age", "value": 42, "turn": 1, "quote": "сорок два года"},
+        ], "pressures": [],
+    }),
+    ("1. Здравствуйте.\n2. У него болит в груди.\n3. Одышки нет.\n4. Давление 120/80.", {
+        "symptoms": [
+            {"code": "chest_pain", "value": True, "turn": 2, "quote": "болит в груди"},
+            {"code": "shortness_of_breath", "value": False, "turn": 3, "quote": "Одышки нет"},
+        ], "numbers": [], "pressures": [
+            {"code": "blood_pressure", "value": {"systolic": 120, "diastolic": 80}, "turn": 4, "quote": "120/80"},
+        ],
+    }),
+    ("1. Можете мне помочь? Возраст не знаю.", {
+        "symptoms": [], "numbers": [], "pressures": [],
+    }),
+)
+
+
+def extraction_messages(turns: list[TranscriptSegment]) -> list[dict[str, str]]:
+    messages = [{"role": "system", "content": EXTRACTION_PROMPT}]
+    for text, answer in _EXTRACTION_EXAMPLES:
+        messages.extend([
+            {"role": "user", "content": text},
+            {"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)},
+        ])
+    messages.append({"role": "user", "content": "\n".join(
+        f"{index}. {turn.text}" for index, turn in enumerate(turns, 1)
+    )})
+    return messages
 
 
 class LocalOllama:
@@ -80,9 +118,7 @@ class LocalOllama:
             "model": self.model, "think": False, "stream": False, "keep_alive": "5m",
             "format": Observations.model_json_schema(),
             "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 1024},
-            "messages": [{"role": "system", "content": EXTRACTION_PROMPT}, {"role": "user", "content": "\n".join(
-                f"{index}. {turn.text}" for index, turn in enumerate(turns, 1)
-            )}],
+            "messages": extraction_messages(turns),
         }, ensure_ascii=False).encode()
         connection = HTTPConnection(self.host, self.port, timeout=self.timeout_seconds)
         try:

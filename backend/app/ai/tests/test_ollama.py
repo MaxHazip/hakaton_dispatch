@@ -92,3 +92,22 @@ def test_ollama_rejects_truncated_generation(ollama):
 
 def test_default_model_matches_demo_configuration():
     assert LocalOllama("http://127.0.0.1:11434").model == "qwen2.5:3b-instruct"
+
+
+def test_extraction_messages_contain_balanced_examples_and_actual_input_last():
+    from uuid import uuid4
+    from backend.app.ai.triage_models import extraction_messages
+    from backend.app.schemas.models import TranscriptSegment
+
+    messages = extraction_messages([
+        TranscriptSegment(id=uuid4(), speaker="caller", text="Мне 30 лет.", start_ms=0, end_ms=1000),
+    ])
+    assert messages[0]["role"] == "system"
+    assert messages[-1] == {"role": "user", "content": "1. Мне 30 лет."}
+    examples = [Observations.model_validate_json(msg["content"], strict=True)
+                for msg in messages if msg["role"] == "assistant"]
+    assert any(item.code == "age" for ex in examples for item in ex.numbers)
+    assert any(not item.value for ex in examples for item in ex.symptoms)
+    assert any(ex.pressures for ex in examples)
+    assert any(not ex.items for ex in examples)
+    assert not any(item.code == "age" and item.value == 30 for ex in examples for item in ex.numbers)

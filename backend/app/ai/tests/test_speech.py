@@ -38,6 +38,159 @@ class KnownSpeechModel:
 
 @unittest.skipUnless(find_spec("numpy"), "Requires NumPy from the Faster Whisper runtime")
 class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
+    async def test_partial_transcription(self):
+        await self.speech.open(self.call_id)
+
+        self.addAsyncCleanup(
+            self.speech.close,
+            self.call_id,
+        )
+
+        # Первая секунда речи.
+        batches = await self.speech.push(
+            chunk(
+                self.call_id,
+                "caller",
+                0,
+                0,
+                1000,
+                voiced=True,
+            )
+        )
+
+        # Окончательной реплики ещё нет.
+        self.assertEqual(batches, [])
+
+        partial = await self.speech.preview(
+            self.call_id,
+            "caller",
+        )
+
+        self.assertIsNotNone(partial)
+
+        self.assertEqual(
+            partial.type,
+            "transcript.partial",
+        )
+
+        self.assertEqual(partial.speaker, "caller")
+        self.assertTrue(partial.text)
+
+        # Без нового аудио повторного результата нет.
+        self.assertIsNone(
+            await self.speech.preview(
+                self.call_id,
+                "caller",
+            )
+        )
+
+        # Добавляем ещё секунду речи.
+        await self.speech.push(
+            chunk(
+                self.call_id,
+                "caller",
+                1,
+                1000,
+                1000,
+                voiced=True,
+            )
+        )
+
+        updated = await self.speech.preview(
+            self.call_id,
+            "caller",
+        )
+
+        self.assertIsNotNone(updated)
+        self.assertEqual(updated.start_ms, 0)
+
+        # Добавляем паузу для завершения реплики.
+        final = await self.speech.push(
+            chunk(
+                self.call_id,
+                "caller",
+                2,
+                2000,
+                1000,
+            )
+        )
+
+        self.assertEqual(len(final), 1)
+        self.assertTrue(final[0].final_segments)
+
+        # Предварительный текст должен очиститься.
+        cleared = await self.speech.preview(
+            self.call_id,
+            "caller",
+        )
+
+        self.assertIsNotNone(cleared)
+        self.assertEqual(cleared.text, "")
+
+        # Повторная финализация не создаёт дубликаты.
+        self.assertEqual(
+            await self.speech.flush(self.call_id),
+            [],
+        )
+
+    async def test_partial_cadence_and_overload_clear_are_per_speaker(self):
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+        for seq in range(4):
+            for speaker in ("caller", "dispatcher"):
+                await self.speech.push(chunk(self.call_id, speaker, seq, seq * 250, 250, voiced=True))
+                if seq < 3:
+                    self.assertIsNone(await self.speech.preview(self.call_id, speaker))
+
+        self.assertIsNone(await self.speech.preview(self.call_id, "caller", allow_inference=False))
+        self.assertTrue((await self.speech.preview(self.call_id, "caller")).text)
+        self.assertTrue((await self.speech.preview(self.call_id, "dispatcher")).text)
+        for seq in range(4, 7):
+            await self.speech.push(chunk(self.call_id, "caller", seq, seq * 250, 250, voiced=True))
+            if seq < 6:
+                self.assertIsNone(await self.speech.preview(self.call_id, "caller"))
+        self.assertTrue((await self.speech.preview(self.call_id, "caller")).text)
+
+        await self.speech.push(chunk(self.call_id, "caller", 7, 1750, 500))
+        cleared = await self.speech.preview(self.call_id, "caller", allow_inference=False)
+        self.assertEqual((cleared.start_ms, cleared.text), (0, ""))
+        self.assertIsNone(await self.speech.preview(self.call_id, "dispatcher"))
+
+    async def test_low_confidence_loop_does_not_reach_final_transcript(self):
+        repeated = "I cannot. I cannot. I cannot."
+
+        class RepetitionModel(KnownSpeechModel):
+            def transcribe(self, audio, **options):
+                assert options.get("no_repeat_ngram_size", 0) == 0
+                return iter([
+                    SimpleNamespace(start=0, end=.4, text=repeated, avg_logprob=-1.5, compression_ratio=3),
+                    SimpleNamespace(start=.4, end=.8, text=repeated, avg_logprob=-.2, compression_ratio=3),
+                ]), None
+
+        self.provider.WhisperModel = RepetitionModel
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+        await self.speech.push(chunk(self.call_id, "caller", 0, 0, 1000, voiced=True))
+        batch, = await self.speech.flush(self.call_id)
+        self.assertEqual([(segment.start_ms, segment.text) for segment in batch.final_segments], [(400, repeated)])
+
+    async def test_isolated_subtitle_credit_is_dropped_without_losing_speech(self):
+        class CreditModel(KnownSpeechModel):
+            def transcribe(self, audio, **kwargs):
+                return iter([
+                    SimpleNamespace(start=0, end=.4, text="Редактор субтитров Н.Закомолдина"),
+                    SimpleNamespace(start=.4, end=1, text="Алло, возраст 23."),
+                ]), None
+
+        self.provider.WhisperModel = CreditModel
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+        await self.speech.push(chunk(self.call_id, "caller", 0, 0, 1000, voiced=True))
+        preview = await self.speech.preview(self.call_id, "caller")
+        self.assertEqual(preview.text, "Алло, возраст 23.")
+        batch, = await self.speech.flush(self.call_id)
+        self.assertEqual([s.text for s in batch.final_segments], [preview.text])
+
     def setUp(self):
         self.provider = ModuleType("faster_whisper")
         self.provider.WhisperModel = KnownSpeechModel
@@ -152,20 +305,65 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
         await self.speech.open(self.call_id)
         self.addAsyncCleanup(self.speech.close, self.call_id)
 
-        start_ms = 0
-        for seq, duration_ms in enumerate([1000] * 10 + [999] * 5):
-            frame = chunk(self.call_id, "caller", seq, start_ms, duration_ms, voiced=True)
-            self.assertEqual(await self.speech.push(frame), [])
-            start_ms += duration_ms
+        segments = []
 
-        batch, = await self.speech.push(chunk(self.call_id, "caller", 15, 14995, 1000, voiced=True))
-        first, = batch.final_segments
-        remaining, = await self.speech.flush(self.call_id)
-        second, = remaining.final_segments
+        # Передаём 10 секунд непрерывной речи.
+        for seq in range(10):
+            frame = chunk(
+                self.call_id,
+                "caller",
+                seq,
+                seq * 1000,
+                1000,
+                voiced=True,
+            )
 
-        self.assertEqual((first.start_ms, first.end_ms), (0, 15000))
-        self.assertEqual((second.start_ms, second.end_ms), (15000, 15995))
-        self.assertNotEqual(first.id, second.id)
+            batches = await self.speech.push(frame)
+
+            if seq == 5:
+                self.assertEqual(len(batches), 1)
+                self.assertEqual(
+                    len(batches[0].final_segments), 1
+                )
+            else:
+                self.assertEqual(batches, [])
+
+            for batch in batches:
+                segments.extend(batch.final_segments)
+
+        # Проверяем реплики, полученные до завершения звонка.
+        self.assertEqual(
+            [(s.start_ms, s.end_ms) for s in segments],
+            [
+                (0, 6000),
+            ],
+        )
+
+        # Обрабатываем остаток речи.
+        remaining = await self.speech.flush(self.call_id)
+
+        self.assertEqual(len(remaining), 1)
+        segments.extend(remaining[0].final_segments)
+
+        self.assertEqual(
+            [(s.start_ms, s.end_ms) for s in segments],
+            [
+                (0, 6000),
+                (6000, 10000),
+            ],
+        )
+
+        # Проверяем отсутствие дубликатов.
+        self.assertEqual(
+            len({s.id for s in segments}),
+            len(segments),
+        )
+
+        # Повторное завершение не должно создавать реплики.
+        self.assertEqual(
+            await self.speech.flush(self.call_id),
+            [],
+        )
 
     async def test_flush_preserves_roles_and_ids_when_the_same_call_is_replayed(self):
         dispatcher = chunk(self.call_id, "dispatcher", 0, 200, 400, voiced=True)

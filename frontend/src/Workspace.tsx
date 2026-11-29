@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { visiblePartials } from './audio/partials'
+import type { PartialTranscripts } from './audio/partials'
 import type { FormEvent } from 'react'
 import {
   ArrowUpRight, AudioLines, Check, ChevronRight, ClipboardCheck, ClipboardList,
@@ -36,30 +38,48 @@ function formatFact(fact: Fact) {
   return [fact.value, fact.unit].filter((value) => value != null).join(' ')
 }
 
-function Transcript({ snapshot, evidence }: { snapshot: CallDetail; evidence: string | null }) {
+function Transcript({ snapshot, evidence, partials }: {
+  snapshot: CallDetail; evidence: string | null; partials?: PartialTranscripts
+}) {
   const transcriptRef = useRef<HTMLDivElement>(null)
-  const segmentCount = snapshot.transcript.length
+  const follow = useRef(true)
+  const evidenceRef = useRef(evidence)
+  const live = partials ? visiblePartials(partials, snapshot) : {}
+  const rows = [
+    ...snapshot.transcript.map(segment => ({ ...segment, provisional: false })),
+    ...Object.values(live).map(partial => ({
+      ...partial, id: `partial-${partial.speaker}`, start_ms: partial.start_ms!, provisional: true,
+    })),
+  ].sort((left, right) => left.start_ms - right.start_ms)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (evidenceRef.current !== evidence) {
+      evidenceRef.current = evidence
+      if (evidence !== null) follow.current = false
+      return
+    }
     const list = transcriptRef.current
-    if (list) list.scrollTop = list.scrollHeight
-  }, [segmentCount])
+    if (list && follow.current) list.scrollTop = list.scrollHeight
+  })
 
   return (
     <section className="panel transcript-panel">
       <PanelHeading icon={<AudioLines size={21} />} title="Транскрипция" caption="Реплики по ролям и времени" />
-      <div className="transcript" ref={transcriptRef} aria-label="Реплики звонка">
-        {snapshot.transcript.map((segment) => {
+      <div className="transcript" ref={transcriptRef} onScroll={({ currentTarget: list }) => {
+        follow.current = list.scrollHeight - list.scrollTop - list.clientHeight <= 32
+      }} aria-label="Реплики звонка">
+        {rows.map((segment) => {
           const caller = segment.speaker === 'caller'
           return (
             <article
-              className={`segment ${caller ? 'segment-caller' : 'segment-dispatcher'} ${evidence === segment.id ? 'highlighted' : ''}`}
-              id={`segment-${segment.id}`} key={segment.id} tabIndex={-1}
+              className={`segment ${caller ? 'segment-caller' : 'segment-dispatcher'} ${segment.provisional ? 'segment-provisional' : ''} ${evidence === segment.id ? 'highlighted' : ''}`}
+              id={segment.provisional ? undefined : `segment-${segment.id}`} key={segment.id} tabIndex={segment.provisional ? undefined : -1}
             >
               <span className="segment-icon">{caller ? <UserRound size={16} /> : <Headphones size={16} />}</span>
               <div>
                 <header><strong>{caller ? 'Заявитель' : 'Диспетчер'}</strong><time>{timestamp(segment.start_ms)}</time></header>
                 <p>{segment.text}</p>
+                {segment.provisional && <small>Распознаётся…</small>}
               </div>
             </article>
           )
@@ -307,8 +327,9 @@ function HistoryView({ records, cancelled, activeId, connected, loading, error, 
   </>
 }
 
-export function Workspace({ snapshot, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false, onRetryAnalysis, retryBusy = false, onSaveFact, controlledView, onViewChange, cancelled = [], historyLoading = false, historyError = '', onRefreshHistory, manualOverride, onManualOverrideChange }: {
+export function Workspace({ snapshot, partials, history, reviewed, playing, onTogglePlaying, onNextTurn, onConfirm, onFinish, onReset, onFailAnalysis, connected = false, onRetryAnalysis, retryBusy = false, onSaveFact, controlledView, onViewChange, cancelled = [], historyLoading = false, historyError = '', onRefreshHistory, manualOverride, onManualOverrideChange }: {
   snapshot: CallDetail | null
+  partials?: PartialTranscripts
   history: ArchivedCall[]
   reviewed: boolean
   playing: boolean
@@ -380,7 +401,7 @@ export function Workspace({ snapshot, history, reviewed, playing, onTogglePlayin
           </section>
           <div className={`call-grid${connected ? ' call-grid-live' : ''}`}>
             <div className="call-column call-transcript-column">
-              <Transcript snapshot={snapshot} evidence={evidence} />
+              <Transcript key={snapshot.call.id} snapshot={snapshot} evidence={evidence} partials={partials} />
               <FactList snapshot={snapshot} onEvidence={showEvidence} />
             </div>
             <div className="call-column call-controls-column">

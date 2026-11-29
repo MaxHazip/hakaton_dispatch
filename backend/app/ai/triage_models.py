@@ -53,6 +53,11 @@ EXTRACTION_PROMPT = (
     "numbers: age (возраст в годах) и onset_minutes (сколько минут назад началось). Записывай числа цифрами. "
     "pressures: blood_pressure как пара systolic и diastolic, только если в цитате сообщены оба числа. "
     "На реплику «Можете мне помочь?» ответ: {\"symptoms\":[],\"numbers\":[],\"pressures\":[]}. "
+    "Не повторяй одинаковые факты с одинаковыми значениями. "
+    "Для каждого уникального сочетания code и value достаточно одной "
+    "записи с наиболее подходящей исходной цитатой. "
+    "Противоречащие значения сохраняй отдельными записями. "
+    "Используй максимально короткие дословные цитаты. "
     "Не назначай срочность."
 )
 
@@ -74,7 +79,7 @@ class LocalOllama:
         body = json.dumps({
             "model": self.model, "think": False, "stream": False, "keep_alive": "5m",
             "format": Observations.model_json_schema(),
-            "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 512},
+            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 1024},
             "messages": [{"role": "system", "content": EXTRACTION_PROMPT}, {"role": "user", "content": "\n".join(
                 f"{index}. {turn.text}" for index, turn in enumerate(turns, 1)
             )}],
@@ -86,7 +91,14 @@ class LocalOllama:
                 if response.status != 200:
                     raise AIUnavailable("Local model request failed")
                 payload = json.loads(response.read(128 * 1024))
-            return Observations.model_validate_json(payload["message"]["content"])
+
+            if payload.get("done_reason") == "length":
+                raise AIUnavailable("Local fact model exceeded output token limit")
+
+            return Observations.model_validate_json(
+                payload["message"]["content"],
+                strict=True,
+)
         except (OSError, HTTPException, ValueError, KeyError, TypeError):
             raise AIUnavailable("Local fact model did not return valid data") from None
         finally:

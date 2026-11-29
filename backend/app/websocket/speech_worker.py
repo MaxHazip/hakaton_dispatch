@@ -1,7 +1,8 @@
 """Bounded audio consumer. Acknowledgements are issued by the intake, not ASR."""
 import asyncio
 import logging
-
+from time import monotonic
+from backend.app.schemas.models import AudioChunk, Speaker, WSTranscriptPartial
 from backend.app.ai.ports import SpeechPort
 from backend.app.websocket.audio_buffer import AudioBuffer
 
@@ -9,9 +10,46 @@ logger = logging.getLogger(__name__)
 
 
 class SpeechWorker:
-    def __init__(self, buffer: AudioBuffer, store, port: SpeechPort, timeout: float = 30):
-        self.buffer, self.store, self.port = buffer, store, port
+    def __init__(
+        self,
+        buffer: AudioBuffer,
+        store,
+        port: SpeechPort,
+        timeout: float = 30,
+    ):
+        self.buffer = buffer
+        self.store = store
+        self.port = port
         self.timeout = timeout
+
+        self.partials: dict[Speaker, WSTranscriptPartial] = {}
+        self.partial_changed = asyncio.Event()
+        self.metrics = dict(processed=0, queue_lag_max_ms=0.0, push_max_ms=0.0, db_max_ms=0.0,
+                            preview_max_ms=0.0, preview_skipped_chunks=0)
+
+    def track_ms(self, key: str, started: float) -> None:
+        self.metrics[key] = max(self.metrics[key], round((monotonic() - started) * 1000, 1))
+
+    def publish_partial(self, result: WSTranscriptPartial) -> None:
+        if self.partials.get(result.speaker) != result:
+            self.partials[result.speaker] = result
+            self.partial_changed.set()
+
+    async def read_partial(self, chunk: AudioChunk, *, allow_inference: bool) -> WSTranscriptPartial | None:
+        preview = getattr(self.port, "preview", None)
+        if preview is None:
+            return None
+
+        started = monotonic()
+        try:
+            async with asyncio.timeout(self.timeout):
+                return await preview(chunk.call_id, chunk.speaker, allow_inference=allow_inference)
+        except Exception as exc:
+            logger.warning("Partial recognition failed: %s", type(exc).__name__)
+            return WSTranscriptPartial(call_id=chunk.call_id, speaker=chunk.speaker)
+        finally:
+            if allow_inference:
+                self.track_ms("preview_max_ms", started)
 
     async def run(self):
         call_id = self.buffer.call_id
@@ -28,10 +66,41 @@ class SpeechWorker:
                 except TimeoutError:
                     continue
                 try:
+                    started = monotonic()
+                    enqueued = self.buffer.enqueued_at.pop((chunk.speaker, chunk.seq), started)
+                    self.track_ms("queue_lag_max_ms", enqueued)
                     async with asyncio.timeout(self.timeout):
                         batches = await self.port.push(chunk)
-                    if not await self.store.transition("draining" if self.buffer.ended else "open", batches):
-                        return
+                    self.track_ms("push_max_ms", started)
+
+                    cleared = None
+                    previous = self.partials.get(chunk.speaker)
+                    if not self.buffer.ended and previous is not None and previous.text:
+                        cleared = await self.read_partial(chunk, allow_inference=False)
+                        if cleared is not None:
+                            # Invalidate the old frame before committing the new snapshot.
+                            self.partials.pop(chunk.speaker)
+                    if batches or self.buffer.ended:
+                        started = monotonic()
+                        committed = await self.store.transition("draining" if self.buffer.ended else "open", batches)
+                        self.track_ms("db_max_ms", started)
+                        if not committed:
+                            return
+                    self.metrics["processed"] += 1
+
+                    if not self.buffer.ended:
+                        oldest = next(iter(self.buffer.enqueued_at.values()), monotonic())
+                        allow_preview = self.buffer.queue.qsize() <= 4 and monotonic() - oldest < 0.5
+                        if not allow_preview:
+                            self.metrics["preview_skipped_chunks"] += 1
+                        result = cleared if cleared is not None else await self.read_partial(
+                            chunk, allow_inference=allow_preview,
+                        )
+                        if result is not None and not self.buffer.ended and (
+                            not result.text or self.buffer.queue.qsize() <= 4
+                        ):
+                            self.publish_partial(result)
+
                 finally:
                     self.buffer.queue.task_done()
             if not await self.store.transition("draining"):
@@ -48,6 +117,8 @@ class SpeechWorker:
             self.buffer.end()
             await self.store.transition("failed")
         finally:
+            self.partials.clear()
+            self.partial_changed.set()
             self.buffer.end()
             try:
                 async with asyncio.timeout(5):
@@ -57,3 +128,4 @@ class SpeechWorker:
             while not self.buffer.queue.empty():
                 self.buffer.queue.get_nowait()
                 self.buffer.queue.task_done()
+            self.buffer.enqueued_at.clear()

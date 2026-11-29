@@ -228,6 +228,8 @@ class AnalysisStore:
 
                     if (
                         row.source == "ai"
+                        and analysis is not None
+                        and call.analyzed_transcript_revision != data.transcript_revision
                         and row.code not in incoming
                     ):
                         await session.delete(row)

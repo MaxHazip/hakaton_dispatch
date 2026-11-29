@@ -124,33 +124,82 @@ class LocalTriageTests(IsolatedAsyncioTestCase):
         result = await adapter.analyze(data)
         self.assertFalse(result.facts)
 
-    async def test_provider_failure_returns_manual_mode_and_current_revision(self):
+    async def test_provider_failure_preserves_grounded_facts(self):
         def unavailable(_):
             raise AIUnavailable("test provider down")
 
-        result = await LocalTriage(self.corpus, vector, unavailable).analyze(self.input)
+        result = await LocalTriage(
+            self.corpus,
+            vector,
+            unavailable,
+        ).analyze(self.input)
 
-        self.assertEqual(result.suggestion.status, "unavailable")
-        self.assertEqual(result.based_on_input_revision, self.input.input_revision)
+        self.assertEqual(
+            result.suggestion.status,
+            "insufficient_data",
+        )
+
+        self.assertEqual(
+            result.based_on_input_revision,
+            self.input.input_revision,
+        )
+
         self.assertIsNone(result.suggestion.priority)
-        self.assertFalse(result.facts)
         self.assertFalse(result.questions)
 
-    async def test_analysis_deadline_returns_manual_mode_while_the_provider_is_still_running(self):
+        facts = {
+            fact.code: fact.model_dump(mode="json")
+            for fact in result.facts
+        }
+
+        expected = {
+            fact["code"]: fact
+            for fact in self.cases["first_call"]["expected_facts"]
+        }
+
+        self.assertEqual(facts, expected)
+
+
+    async def test_analysis_deadline_preserves_grounded_facts(self):
         release = Event()
 
         def blocked(turns):
             release.wait(1)
             return empty_observations(turns)
 
-        adapter = LocalTriage(self.corpus, vector, blocked, timeout_seconds=0.02)
+        adapter = LocalTriage(
+            self.corpus,
+            vector,
+            blocked,
+            timeout_seconds=0.02,
+        )
+
         try:
             result = await adapter.analyze(self.input)
-            self.assertEqual(result.suggestion.status, "unavailable")
-            self.assertFalse(result.facts)
+
+            self.assertEqual(
+                result.suggestion.status,
+                "insufficient_data",
+            )
+
             self.assertIsNone(result.suggestion.priority)
+            self.assertFalse(result.questions)
+
+            facts = {
+                fact.code: fact.model_dump(mode="json")
+                for fact in result.facts
+            }
+
+            expected = {
+                fact["code"]: fact
+                for fact in self.cases["first_call"]["expected_facts"]
+            }
+
+            self.assertEqual(facts, expected)
+
         finally:
             release.set()
+
 
     async def test_approved_fixture_rule_requires_verified_values_on_current_turns(self):
         config = self.corpus.model_dump()
@@ -169,3 +218,172 @@ class LocalTriageTests(IsolatedAsyncioTestCase):
         unmatched = await adapter.analyze(data)
         self.assertIsNone(unmatched.suggestion.priority)
         self.assertEqual(unmatched.suggestion.status, "insufficient_data")
+
+    async def test_long_repeated_dialogue(self):
+        data = self.input.model_copy(deep=True)
+
+        received_turns = []
+
+        def extract(turns):
+            received_turns.extend(turns)
+            return empty_observations(turns)
+
+        for index in range(120):
+            data.transcript.append(
+                TranscriptSegment(
+                    id=uuid4(),
+                    speaker="caller",
+                    start_ms=60_000 + index * 3000,
+                    end_ms=61_000 + index * 3000,
+                    text="Кружится голова.",
+                    confidence=0.95,
+                )
+            )
+
+        adapter = LocalTriage(
+            self.corpus,
+            vector,
+            extract,
+        )
+
+        result = await adapter.analyze(data)
+
+        facts = {
+            fact.code: fact
+            for fact in result.facts
+        }
+
+        self.assertIn("dizziness", facts)
+        self.assertEqual(
+            facts["dizziness"].value,
+            True,
+        )
+
+        # All repeated evidence remains available.
+        self.assertGreaterEqual(
+            len(facts["dizziness"].evidence_segment_ids),
+            120,
+        )
+
+        # Only one identical turn reaches the LLM.
+        repeated = [
+            turn
+            for turn in received_turns
+            if turn.text == "Кружится голова."
+        ]
+
+        self.assertEqual(len(repeated), 1)
+
+        self.assertLess(
+            len(received_turns),
+            len(data.transcript),
+        )
+
+        self.assertIsNone(
+            result.suggestion.priority
+        )
+
+    async def test_long_unique_dialogue_has_bounded_model_input(self):
+        data = self.input.model_copy(deep=True)
+
+        received_turns = []
+
+        def extract(turns):
+            received_turns.extend(turns)
+            return empty_observations(turns)
+
+        for index in range(200):
+            data.transcript.append(
+                TranscriptSegment(
+                    id=uuid4(),
+                    speaker="caller",
+                    start_ms=60_000 + index * 3000,
+                    end_ms=61_000 + index * 3000,
+                    text=(
+                        f"Повтор сообщения номер {index}. "
+                        "Кружится голова."
+                    ),
+                    confidence=0.95,
+                )
+            )
+
+        adapter = LocalTriage(
+            self.corpus,
+            vector,
+            extract,
+        )
+
+        result = await adapter.analyze(data)
+
+        facts = {
+            fact.code: fact
+            for fact in result.facts
+        }
+
+        self.assertIn("dizziness", facts)
+        self.assertIn("age", facts)
+
+        self.assertIs(
+            facts["dizziness"].value,
+            True,
+        )
+
+        self.assertGreaterEqual(
+            len(facts["dizziness"].evidence_segment_ids),
+            200,
+        )
+
+        self.assertGreater(
+            len(received_turns),
+            0,
+        )
+
+        self.assertLessEqual(
+            len(received_turns),
+            20,
+        )
+
+        self.assertLessEqual(
+            sum(
+                len(turn.text) + 8
+                for turn in received_turns
+            ),
+            1200,
+        )
+
+        self.assertIsNone(result.suggestion.priority)
+
+    async def test_embedding_failure_preserves_facts(self):
+        def failing_encoder(text):
+            if text.startswith("query:"):
+                raise AIUnavailable("Embedding unavailable")
+
+            return vector(text)
+
+        adapter = LocalTriage(
+            self.corpus,
+            failing_encoder,
+            empty_observations,
+        )
+
+        result = await adapter.analyze(self.input)
+
+        self.assertEqual(
+            result.suggestion.status,
+            "insufficient_data",
+        )
+
+        self.assertIsNone(result.suggestion.priority)
+        self.assertFalse(result.questions)
+
+        facts = {
+            fact.code: fact.model_dump(mode="json")
+            for fact in result.facts
+        }
+
+        expected = {
+            fact["code"]: fact
+            for fact in self.cases["first_call"]["expected_facts"]
+        }
+
+        self.assertEqual(facts, expected)

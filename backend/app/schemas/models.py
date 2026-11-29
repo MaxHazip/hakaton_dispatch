@@ -372,6 +372,12 @@ class WSAck(DTO):
 class WSCallSnapshot(DTO):
     type: Literal['call.snapshot']='call.snapshot'
     data: CallDetail
+class WSTranscriptPartial(DTO):
+    type: Literal['transcript.partial'] = 'transcript.partial'
+    call_id: UUID
+    speaker: Speaker
+    start_ms: NonNeg | None = None
+    text: Annotated[str, Field(max_length=4000)] = ""
 class WSStress(DTO):
     type: Literal['stress.updated']='stress.updated'
     data: PersonalStress
@@ -380,6 +386,15 @@ class WSDashboard(DTO):
     data: Dashboard
 CallClientFrame = Annotated[WSAuth | WSAudio | WSAudioEnd | WSPing,Field(discriminator='type')]
 ReadClientFrame = Annotated[WSAuth | WSPing,Field(discriminator='type')]
-CallServerFrame = Annotated[WSAuthed | WSError | WSPong | WSCallReady | WSAck | WSCallSnapshot,Field(discriminator='type')]
+CallServerFrame = Annotated[
+    WSAuthed
+    | WSError
+    | WSPong
+    | WSCallReady
+    | WSAck
+    | WSCallSnapshot
+    | WSTranscriptPartial,
+    Field(discriminator='type'),
+]
 MeServerFrame = Annotated[WSAuthed | WSError | WSPong | WSStress,Field(discriminator='type')]
 DashboardServerFrame = Annotated[WSAuthed | WSError | WSPong | WSDashboard,Field(discriminator='type')]

@@ -212,7 +212,7 @@ def test_store_rechecks_revision_and_preserves_manual_fact(analysis, monkeypatch
         data = snapshot()
         call = SimpleNamespace(id=data.call_id, status="active", transcript_revision=1,
                                analysis_input_revision=2, analyzed_input_revision=None,
-                               analysis_revision=0, revision=3)
+                               analysis_revision=0, analyzed_transcript_revision=None, revision=3)
         manual = SimpleNamespace(code="age", source="dispatcher", value=42)
         old = SimpleNamespace(code="chest_pain", source="ai", value=False)
         class Session:
@@ -278,6 +278,28 @@ def test_store_rechecks_revision_and_preserves_manual_fact(analysis, monkeypatch
         assert not await store.apply(
             dispatcher, data, validated
         )
+
+        # A failed analysis must not delete previously extracted facts.
+        call.analysis_input_revision = 3
+        data = data.model_copy(update={"input_revision": 3})
+
+        session.deleted.clear()
+        session.added.clear()
+
+        assert await store.apply(dispatcher, data, None)
+
+        assert session.deleted == []
+        assert manual.value == 42
+        assert call.analyzed_input_revision == 3
+        assert len(session.added) == 1
+        assert session.added[0].status == "unavailable"
+
+        # Reanalyzing a manual correction can return a partial set of fields.
+        call.analysis_input_revision = 4
+        data = data.model_copy(update={"input_revision": 4})
+        assert await store.apply(dispatcher, data, analysis.validate_analysis(data, result(data)))
+        assert not session.deleted
+        assert manual.value == 42 and old.value is False
 
     asyncio.run(scenario())
 

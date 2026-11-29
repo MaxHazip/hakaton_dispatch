@@ -300,6 +300,36 @@ def test_manual_fact_edit_schedules_current_revision_only(dispatch_context, monk
     assert len(scheduled) == 1
 
 
+def test_manual_edit_keeps_other_ai_facts_in_patch_and_poll(dispatch_context):
+    from uuid import UUID
+    from backend.app import main
+    from backend.app.core.dependencies import get_call_service
+    from backend.app.models import CallFact
+
+    client, (owner, _, _), _, _ = dispatch_context
+    client.post("/api/v1/shifts/start", headers=owner)
+    detail = client.post("/api/v1/calls", headers=owner, json={"source": "manual"}).json()
+    call_id = UUID(detail["call"]["id"])
+    path = f"/api/v1/calls/{call_id}"
+    repo = main.app.dependency_overrides[get_call_service]().calls
+    evidence = uuid4()
+    repo.rows[call_id].analyzed_transcript_revision = 0
+    for code, value, unit in [("chest_pain", False, None), ("age", 23, "years")]:
+        repo.fact_rows[call_id, code] = CallFact(
+            call_id=call_id, code=code, status="known", value=value, unit=unit,
+            source="ai", evidence_segment_ids=[evidence],
+        )
+    response = client.patch(path + "/facts/age", headers=owner, json={
+        "expected_revision": detail["revision"], "status": "known", "value": 21, "reason": "Уточнение",
+    })
+    assert response.status_code == 200
+    for snapshot in [response.json(), client.get(path, headers=owner).json()]:
+        facts = {fact["code"]: fact for fact in snapshot["facts"]}
+        assert (facts["age"]["source"], facts["age"]["value"]) == ("dispatcher", 21)
+        assert facts["chest_pain"]["source"] == "ai" and facts["chest_pain"]["value"] is False
+        assert facts["chest_pain"]["evidence_segment_ids"] == [str(evidence)]
+
+
 def test_retry_pending_analysis_reschedules_without_editing_facts(dispatch_context, monkeypatch):
     from backend.app import main
     client, (owner, other, _), _, _ = dispatch_context

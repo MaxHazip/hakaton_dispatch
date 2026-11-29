@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Activity, ArrowRight } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -8,9 +8,14 @@ import { Workspace } from './Workspace'
 import { SupervisorPage } from './Supervisor'
 import type { DemoRoster } from './demoRoster'
 import LiveDemo from './LiveDemo'
+import { CallerPage } from './calls/CallerPage'
+import { DispatcherCall } from './calls/DispatcherCall'
 import type { ArchivedCall } from './demo'
 import type { CallCard, CallDetail, CallPage, CallSummary, Dashboard, LoginResponse, PersonalStress, StressHistory, TriageEdit } from './types/contracts'
 
+import { clearPartialsForCall, retainCallPartials, updatePartial } from './audio/partials'
+import type { PartialTranscripts } from './audio/partials'
+import type { WSTranscriptPartial } from './types/contracts'
 async function api<T>(path: string, token = '', method = 'GET', body?: unknown): Promise<T> {
   let response: Response
   try { response = await fetch(`/api/v1${path}`, { method, cache: 'no-store', headers: {
@@ -52,7 +57,23 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   const [stress, setStress] = useState<PersonalStress | null>(null), [points, setPoints] = useState<StressHistory['points']>([])
   const [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [override, setOverride] = useState('')
+  const [partials, setPartials] = useState<PartialTranscripts>({})
+  const openCall = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    openCall.current = detail?.call.status === 'active' && detail.speech_status === 'open' ? detail.call.id : undefined
+  }, [detail])
+  const onPartial = useCallback((partial: WSTranscriptPartial) => {
+    if (openCall.current === partial.call_id) setPartials(previous => updatePartial(previous, partial))
+  }, [])
+  const onClearPartials = useCallback((callId: string) => {
+    setPartials(previous => clearPartialsForCall(previous, callId))
+  }, [])
+  useEffect(() => {
+    setPartials(previous => retainCallPartials(previous, detail))
+  }, [detail])
+
   const shield = useLocation().pathname.endsWith('/shield')
+
   async function loadHistory() {
     const request = ++historyRequest.current
     setHistoryLoading(true); setHistoryError('')
@@ -75,6 +96,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
       if (request === historyRequest.current) setHistoryLoading(false)
     }
   }
+
   useEffect(() => {
     let active = true
     const load = async () => {
@@ -82,7 +104,7 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
         const page = await api<CallPage>('/calls?status=active', token)
         if (page.items[0] && active) {
           const snapshot = await api<CallDetail>(`/calls/${page.items[0].id}`, token)
-          if (active) setDetail(old => old?.call.id === snapshot.call.id && old.revision > snapshot.revision ? old : snapshot)
+          if (active) setDetail(old => old ?? snapshot)
         }
       } catch (e) { if (active) setError(String(e)) }
     }
@@ -150,8 +172,10 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
   return <Shell user={session.user} stress={stress?.current ?? undefined} connected onLogout={onLogout}>
     {error && <p className="panel form-error" role="alert">{error}</p>}
     <div hidden={shield}>
-      <div hidden={view === 'history'}><LiveDemo token={token} detail={detail} setDetail={setDetail} /></div>
-      <Workspace snapshot={detail} history={history} cancelled={cancelled} historyLoading={historyLoading} historyError={historyError} onRefreshHistory={() => void loadHistory()} controlledView={view} onViewChange={setView} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} onSaveFact={async (code, body) => await update(`/facts/${code}`, body)} manualOverride={override} onManualOverrideChange={setOverride} />
+      <div hidden={view === 'history'}>
+        <DispatcherCall token={token} detail={detail} setDetail={setDetail} onPartial={onPartial} onClearPartials={onClearPartials} />
+        <LiveDemo token={token} detail={detail} setDetail={setDetail} onPartial={onPartial} onClearPartials={onClearPartials} /></div>
+      <Workspace snapshot={detail} partials={partials} history={history} cancelled={cancelled} historyLoading={historyLoading} historyError={historyError} onRefreshHistory={() => void loadHistory()} controlledView={view} onViewChange={setView} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} onSaveFact={async (code, body) => await update(`/facts/${code}`, body)} manualOverride={override} onManualOverrideChange={setOverride} />
 
     </div>
     {shield && <StressPage index={0} onNext={() => {}} livePoints={points} />}
@@ -186,6 +210,7 @@ export function App() {
   const home = session ? session.user.role === 'dispatcher' ? '/dispatcher' : '/supervisor' : '/login'
   function logout() { setSession(null); navigate('/login', { replace: true }) }
   return <Routes>
+    <Route path="/caller" element={<CallerPage />} />
     <Route path="/login" element={session ? <Navigate to={home} replace /> : <Login onLogin={value => {setSession(value); navigate(value.user.role === 'dispatcher' ? '/dispatcher' : '/supervisor', { replace: true })}} />} />
     <Route path="/dispatcher/*" element={session?.user.role === 'dispatcher' ? <Dispatcher session={session} onLogout={logout} /> : <Navigate to={home} replace />} />
     <Route path="/supervisor" element={session?.user.role === 'supervisor' ? <Supervisor session={session} onLogout={logout} /> : <Navigate to={home} replace />} />

@@ -148,92 +148,372 @@ class LocalTriage:
 
     async def analyze(self, data: TriageInput) -> TriageOutput:
         if data.protocol_version != self._corpus.protocol_version:
-            return self._output(data, "insufficient_data", "Учебный протокол этой версии недоступен.")
+            return self._output(
+                data,
+                "insufficient_data",
+                "Учебный протокол этой версии недоступен.",
+            )
+
         try:
             async with asyncio.timeout(self._timeout_seconds):
                 return await asyncio.to_thread(self._run, data)
+
         except (TimeoutError, AIUnavailable):
-            return self._output(data, "unavailable", "Локальный анализ недоступен. Продолжите обработку вручную.")
+            evidence, turns = await asyncio.to_thread(
+                self._collect_evidence,
+                data,
+            )
+
+            return self._fallback(data, evidence, turns)
 
     def _run(self, data: TriageInput) -> TriageOutput:
         if not self._worker.acquire(blocking=False):
             raise AIUnavailable("Local analysis worker is busy")
+
         try:
             return self._analyze(data)
         finally:
             self._worker.release()
 
-    def _analyze(self, data: TriageInput) -> TriageOutput:
+    def _collect_evidence(
+        self,
+        data: TriageInput,
+    ) -> tuple[
+        dict[str, list[tuple[Value, UUID]]],
+        list[TranscriptSegment],
+    ]:
         evidence: dict[str, list[tuple[Value, UUID]]] = {}
-        turns = []
+        turns: list[TranscriptSegment] = []
         pressure_context_until = -1
-        for turn in sorted(data.transcript, key=lambda row: (row.start_ms, row.id)):
-            usable = turn.confidence is None or turn.confidence >= MIN_ASR_CONFIDENCE
+
+        for turn in sorted(
+            data.transcript,
+            key=lambda row: (row.start_ms, row.id),
+        ):
+            usable = (
+                turn.confidence is None
+                or turn.confidence >= MIN_ASR_CONFIDENCE
+            )
+
             if turn.speaker == "dispatcher":
-                pressure_context_until = turn.end_ms + 15_000 if usable and "давлен" in turn.text.casefold() else -1
+                pressure_context_until = (
+                    turn.end_ms + 15_000
+                    if usable and "давлен" in turn.text.casefold()
+                    else -1
+                )
                 continue
+
             if not usable:
                 continue
+
             turns.append(turn)
-            for code, values in ground_facts(turn.text, asked_pressure=turn.start_ms <= pressure_context_until).items():
-                evidence.setdefault(code, []).extend((value, turn.id) for value in values)
+
+            grounded = ground_facts(
+                turn.text,
+                asked_pressure=turn.start_ms <= pressure_context_until,
+            )
+
+            for code, values in grounded.items():
+                evidence.setdefault(code, []).extend(
+                    (value, turn.id) for value in values
+                )
+
+        return evidence, turns
+
+    def _select_model_turns(
+        self,
+        evidence: dict[str, list[tuple[Value, UUID]]],
+        turns: list[TranscriptSegment],
+    ) -> list[TranscriptSegment]:
+        max_turns = 20
+        max_chars = 1200
+
+        evidence_ids = {
+            segment_id
+            for entries in evidence.values()
+            for _, segment_id in entries
+        }
+
+        selected: list[TranscriptSegment] = []
+        seen_texts: set[str] = set()
+        total_chars = 0
+
+        # Prefer recent evidence for the optional model ranking.
+        for turn in reversed(turns):
+            if turn.id not in evidence_ids:
+                continue
+
+            normalized_text = " ".join(
+                turn.text.casefold().split()
+            )
+
+            if normalized_text in seen_texts:
+                continue
+
+            size = len(turn.text) + 8
+
+            if total_chars + size > max_chars:
+                continue
+
+            seen_texts.add(normalized_text)
+            selected.append(turn)
+            total_chars += size
+
+            if len(selected) >= max_turns:
+                break
+
+        # Restore chronological order.
+        return list(reversed(selected))
+
+    def _fallback(
+        self,
+        data: TriageInput,
+        evidence: dict[str, list[tuple[Value, UUID]]],
+        turns: list[TranscriptSegment],
+    ) -> TriageOutput:
+        observations = Observations(
+            symptoms=[],
+            numbers=[],
+            pressures=[],
+        )
+
+        verified = _combine_grounded(
+            evidence,
+            observations,
+            turns,
+        )
+
+        manual_codes = {
+            fact.code
+            for fact in data.manual_facts
+            if fact.source == "dispatcher"
+        }
+
+        facts = [
+            fact
+            for code, fact in verified.items()
+            if code not in manual_codes
+        ]
+
+        if not verified:
+            return self._output(
+                data,
+                "unavailable",
+                "Локальный анализ недоступен. "
+                "Продолжите обработку вручную.",
+            )
+
+        return self._output(
+            data,
+            "insufficient_data",
+            "Локальная модель недоступна или превышено "
+            "время анализа. Отображены предварительные "
+            "факты из расшифровки. "
+            "Требуется проверка диспетчером.",
+            facts=facts,
+        )
+
+    def _analyze(self, data: TriageInput) -> TriageOutput:
+        evidence, turns = self._collect_evidence(data)
 
         if evidence:
-            verified = _combine_grounded(evidence, self._extract(turns), turns)
+            relevant_turns = self._select_model_turns(
+                evidence,
+                turns,
+            )
+
+            if relevant_turns:
+                try:
+                    observations = self._extract(relevant_turns)
+
+                except AIUnavailable:
+                    return self._fallback(
+                        data,
+                        evidence,
+                        turns,
+                    )
+            else:
+                observations = Observations(
+                    symptoms=[],
+                    numbers=[],
+                    pressures=[],
+                )
+
+            verified = _combine_grounded(
+                evidence,
+                observations,
+                relevant_turns,
+            )
+
         else:
             verified = {}
-        manual = {fact.code: fact for fact in data.manual_facts if fact.source == "dispatcher"}
+
+        manual = {
+            fact.code: fact
+            for fact in data.manual_facts
+            if fact.source == "dispatcher"
+        }
+
         effective = {**verified, **manual}
-        facts = [fact for code, fact in verified.items() if code not in manual]
+
+        facts = [
+            fact
+            for code, fact in verified.items()
+            if code not in manual
+        ]
+
         if self._extract_only:
             return self._output(data, "insufficient_data", "Факты извлечены; сценарий проверяется отдельно.", facts=facts)
-        applicable = [scenario for scenario in self._corpus.scenarios
-                      if (complaint := effective.get(scenario.primary_fact_code)) is not None
-                      and complaint.status == "known" and complaint.value is True]
-        if not applicable:
-            return self._output(data, "insufficient_data", "Подходящий учебный сценарий не подтверждён.", facts=facts)
 
-        query = "query: " + " ".join(turn.text for turn in turns)
+        applicable = [
+            scenario
+            for scenario in self._corpus.scenarios
+            if (
+                complaint := effective.get(
+                    scenario.primary_fact_code
+                )
+            ) is not None
+            and complaint.status == "known"
+            and complaint.value is True
+        ]
+
+        if not applicable:
+            return self._output(
+                data,
+                "insufficient_data",
+                "Подходящий учебный сценарий не подтверждён.",
+                facts=facts,
+            )
+
+        query = "query: " + " ".join(
+            turn.text for turn in turns
+        )
+
         if not turns:
-            # A manually confirmed complaint can still offer its catalog of questions.
             if len(applicable) != 1:
-                return self._output(data, "insufficient_data", "Для выбора сценария не хватает сведений.", facts=facts)
+                return self._output(
+                    data,
+                    "insufficient_data",
+                    "Для выбора сценария не хватает сведений.",
+                    facts=facts,
+                )
+
             scenario = applicable[0]
+
         else:
             try:
                 vector = tuple(self._encode(query))
-                scores = {item.id: fsum(a * b for a, b in zip(vector, self._passages[item.id], strict=True))
-                          for item in applicable}
-                if not vector or not all(map(isfinite, scores.values())):
+
+                scores = {
+                    item.id: fsum(
+                        a * b
+                        for a, b in zip(
+                            vector,
+                            self._passages[item.id],
+                            strict=True,
+                        )
+                    )
+                    for item in applicable
+                }
+
+                if not vector or not all(
+                    map(isfinite, scores.values())
+                ):
                     raise ValueError("Invalid embedding score")
+
             except Exception:
-                raise AIUnavailable("Local scenario search did not return valid data") from None
-            scenario = max(applicable, key=lambda item: scores[item.id])
+                return self._fallback(
+                    data,
+                    evidence,
+                    turns,
+                )
+
+            scenario = max(
+                applicable,
+                key=lambda item: scores[item.id],
+            )
 
         questions = []
+
         for step in scenario.steps:
             fact = effective.get(step.fact_code)
-            status = {"known": "answered", "conflict": "needs_review"}.get(fact.status, "unanswered") if fact else "unanswered"
-            questions.append(Question(id=step.id, text=step.text, fact_code=step.fact_code, status=status))
+
+            status = (
+                {
+                    "known": "answered",
+                    "conflict": "needs_review",
+                }.get(fact.status, "unanswered")
+                if fact
+                else "unanswered"
+            )
+
+            questions.append(
+                Question(
+                    id=step.id,
+                    text=step.text,
+                    fact_code=step.fact_code,
+                    status=status,
+                )
+            )
 
         rule = scenario.approved_rule
+
         if rule is None:
-            reason = ("Учебный протокол ожидает согласования." if self._corpus.review_status == "draft"
-                      else "В учебном сценарии отсутствует утверждённое правило срочности.")
-            return self._output(data, "insufficient_data", reason, facts=facts, questions=questions)
+            reason = (
+                "Учебный протокол ожидает согласования."
+                if self._corpus.review_status == "draft"
+                else "В учебном сценарии отсутствует "
+                     "утверждённое правило срочности."
+            )
+
+            return self._output(
+                data,
+                "insufficient_data",
+                reason,
+                facts=facts,
+                questions=questions,
+            )
 
         evidence_ids = []
-        conditions = {**rule.when, scenario.primary_fact_code: True}
+
+        conditions = {
+            **rule.when,
+            scenario.primary_fact_code: True,
+        }
+
         for code, value in conditions.items():
             fact = verified.get(code)
             current = effective.get(code)
-            if (fact is None or fact.status != "known" or current is None or current.status != "known"
-                    or not _same_value(fact.value, value) or not _same_value(current.value, value)):
-                return self._output(data, "insufficient_data", "Условие учебной срочности не подтверждено репликами.",
-                                    facts=facts, questions=questions)
+
+            if (
+                fact is None
+                or fact.status != "known"
+                or current is None
+                or current.status != "known"
+                or not _same_value(fact.value, value)
+                or not _same_value(current.value, value)
+            ):
+                return self._output(
+                    data,
+                    "insufficient_data",
+                    "Условие учебной срочности "
+                    "не подтверждено репликами.",
+                    facts=facts,
+                    questions=questions,
+                )
+
             evidence_ids.extend(fact.evidence_segment_ids)
-        return self._output(data, "ready", rule.reason, facts=facts, questions=questions,
-                            priority=rule.priority, evidence=dict.fromkeys(evidence_ids))
+
+        return self._output(
+            data,
+            "ready",
+            rule.reason,
+            facts=facts,
+            questions=questions,
+            priority=rule.priority,
+            evidence=dict.fromkeys(evidence_ids),
+        )
+
 
 
 def create_local_triage(corpus_path: Path, model_dir: Path, *, ollama_url: str = "http://127.0.0.1:11434",

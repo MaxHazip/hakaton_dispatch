@@ -18,6 +18,7 @@ from backend.app.services.analysis import AnalysisCoordinator
 from backend.app.core.errors import register_error_handlers
 from backend.app.websocket.calls import router as call_stream_router
 from backend.app.websocket.dashboard import router as dashboard_stream_router
+from backend.app.websocket.signaling import router as signaling_router
 from backend.app.core.config import settings
 from backend.app.ai.speech import FasterWhisperSpeech
 from backend.app.ai.triage import ScenarioCorpus, create_local_triage
@@ -63,10 +64,29 @@ async def lifespan(app: FastAPI):
             if not settings.ASR_MODEL_PATH.is_dir():
                 logger.warning("Local ASR model directory does not exist")
             else:
-                speech = FasterWhisperSpeech(str(settings.ASR_MODEL_PATH.resolve()), device=settings.ASR_DEVICE, compute_type=settings.ASR_COMPUTE_TYPE,
-                    beam_size=settings.ASR_BEAM_SIZE, hotwords=settings.ASR_HOTWORDS)
-                app.state.speech_port_factory = lambda: speech
-                configured_speech = True
+                speech = FasterWhisperSpeech(
+                    str(settings.ASR_MODEL_PATH.resolve()),
+                    device=settings.ASR_DEVICE,
+                    compute_type=settings.ASR_COMPUTE_TYPE,
+                    beam_size=settings.ASR_BEAM_SIZE,
+                    hotwords=settings.ASR_HOTWORDS,
+                )
+
+                try:
+                    logger.info("Loading Whisper model...")
+
+                    await speech.warmup()
+
+                    app.state.speech_port_factory = lambda: speech
+                    configured_speech = True
+
+                    logger.info("Whisper model is ready")
+
+                except Exception as exc:
+                    logger.warning(
+                        "Whisper warmup failed: %s",
+                        type(exc).__name__,
+                    )
         if settings.DASHBOARD_AGGREGATION_ENABLED:
             aggregate_task = asyncio.create_task(aggregate_loop())
         stress_factory = getattr(app.state, "stress_port_factory", None)
@@ -104,6 +124,7 @@ app.include_router(stress_router)
 app.include_router(dashboard_router)
 app.include_router(call_stream_router)
 app.include_router(dashboard_stream_router)
+app.include_router(signaling_router)
 
 
 @app.get("/")

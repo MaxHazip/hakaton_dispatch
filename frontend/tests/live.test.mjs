@@ -4,8 +4,14 @@ import { startLiveCapture } from '../src/audio/live.ts'
 
 function fixture(t, failSecond = false) {
   const tracks = [], worklets = [], sockets = [], errors = []
-  t.mock.method(globalThis, 'setTimeout', () => 1)
-  t.mock.method(globalThis, 'clearTimeout', () => {})
+  const timers = new Map()
+  let nextTimer = 0
+  t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
+    const id = ++nextTimer
+    timers.set(id, { callback, delay })
+    return id
+  })
+  t.mock.method(globalThis, 'clearTimeout', id => timers.delete(id))
   t.mock.method(globalThis, 'setInterval', () => 1)
   t.mock.method(globalThis, 'clearInterval', () => {})
   const mock = (key, value) => {
@@ -30,12 +36,13 @@ function fixture(t, failSecond = false) {
     async resume() { this.state = 'running' }
     async close() { this.state = 'closed' }
     createGain() { return { gain: {}, connect() {} } }
-    createMediaStreamSource() { return { connect() {} } }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} } }
   })
   mock('AudioWorkletNode', class {
     constructor() { worklets.push(this) }
     port = { postMessage: () => {} }
     connect() {}
+    disconnect() {}
     emit(data) { this.port.onmessage({ data }) }
   })
   mock('WebSocket', class {
@@ -49,11 +56,13 @@ function fixture(t, failSecond = false) {
     receive(frame) { this.onmessage({ data: JSON.stringify(frame) }) }
   })
   const options = { callId: 'test', token: 'test', devices: { caller: 'c', dispatcher: 'd' }, onSnapshot() {}, onError: message => errors.push(message) }
-  return { tracks, worklets, sockets, errors, options }
+  return { tracks, worklets, sockets, errors, options, timers }
 }
 
 test('two independent channels and end only after both are stopped and acknowledged', async t => {
   const { tracks, worklets, sockets, options, errors } = fixture(t)
+  const metrics = []
+  options.onMetrics = sample => metrics.push(sample)
   const capture = await startLiveCapture(options)
   const socket = sockets[0]
   socket.onopen()
@@ -80,6 +89,9 @@ test('two independent channels and end only after both are stopped and acknowled
   assert.equal(socket.sent.at(-1).type, 'audio.end')
   assert.deepEqual(errors, [])
   capture.dispose()
+  assert.equal(metrics.at(-1).chunks, 3)
+  assert.equal(metrics.at(-1).pending, 0)
+  assert.equal(metrics.at(-1).queuePeak, 3)
 })
 
 test('same device rejected without requesting audio', async t => {
@@ -129,5 +141,75 @@ test('one microphone check sends only caller and ends after its ACK', async t =>
   capture.stop(); worklets[0].emit({ stopped: true })
   socket.receive({ type: 'audio.ack', speaker: 'caller', seq: 0, next_seq: 1 })
   assert.equal(socket.sent.at(-1).type, 'audio.end')
+  capture.dispose()
+})
+
+
+test('WebSocket forwards only current-channel previews and clears them on stop', async t => {
+  const { sockets, options } = fixture(t)
+  const previews = []
+  const clears = []
+  delete options.devices
+  options.callerOnly = 'c'
+  options.onPartial = frame => previews.push(frame.text)
+  options.onClearPartials = id => clears.push(id)
+  const capture = await startLiveCapture(options)
+  const socket = sockets[0]
+  const frame = { type: 'transcript.partial', call_id: 'test', speaker: 'caller', start_ms: 0, text: 'first' }
+  socket.receive(frame)
+  socket.receive({ type: 'call.ready', next_seq: { caller: 0, dispatcher: 0 } })
+  socket.receive({ type: 'call.snapshot', data: { revision: 1, speech_status: 'open', call: { status: 'active' } } })
+  socket.receive(frame)
+  socket.receive({ ...frame, speaker: 'dispatcher', text: 'ignored' })
+  socket.receive({ ...frame, call_id: 'previous', text: 'ignored' })
+  socket.receive({ ...frame, text: 'updated' })
+  capture.stop()
+  socket.receive({ ...frame, text: 'late' })
+  assert.deepEqual(previews, ['first', 'updated'])
+  assert.deepEqual(clears, ['test'])
+  socket.receive({ type: 'call.snapshot', data: { revision: 2, speech_status: 'complete', call: { status: 'active' } } })
+  assert.equal(socket.readyState, 3)
+})
+
+test('an explicitly cancelled call closes the socket and drops late drafts without an ASR error', async t => {
+  const { sockets, options, errors } = fixture(t)
+  const previews = []
+  const clears = []
+  options.onPartial = frame => previews.push(frame.text)
+  options.onClearPartials = id => clears.push(id)
+  await startLiveCapture(options)
+  const socket = sockets[0]
+  socket.receive({ type: 'call.ready', next_seq: { caller: 0, dispatcher: 0 } })
+  socket.receive({ type: 'call.snapshot', data: { revision: 0, speech_status: 'open', call: { status: 'active' } } })
+  socket.receive({ type: 'transcript.partial', call_id: 'test', speaker: 'caller', start_ms: 0, text: 'first' })
+  socket.receive({ type: 'call.snapshot', data: { revision: 1, speech_status: 'failed', call: { status: 'cancelled' } } })
+  socket.receive({ type: 'transcript.partial', call_id: 'test', speaker: 'caller', start_ms: 0, text: 'late' })
+  assert.deepEqual(previews, ['first'])
+  assert.ok(clears.includes('test'))
+  assert.deepEqual(errors, [])
+  assert.equal(socket.readyState, 3)
+})
+
+test('server backpressure retries the same PCM and prevents a premature audio.end', async t => {
+  const { worklets, sockets, options, errors, timers } = fixture(t)
+  delete options.devices
+  options.callerOnly = 'c'
+  const capture = await startLiveCapture(options)
+  const socket = sockets[0]
+  socket.receive({ type: 'call.ready', next_seq: { caller: 0, dispatcher: 0 } })
+  socket.receive({ type: 'call.snapshot', data: { speech_status: 'open', call: { status: 'active' } } })
+  worklets[0].emit({ pcm: new Uint8Array(8000).fill(1).buffer })
+  const original = socket.sent.at(-1)
+  socket.receive({ type: 'error', error: { code: 'AUDIO_BACKPRESSURE', retryable: true } })
+  capture.stop()
+  worklets[0].emit({ stopped: true })
+  assert.equal(socket.sent.length, 1)
+  const retry = [...timers.values()].find(timer => timer.delay === 250)
+  assert.ok(retry)
+  retry.callback()
+  assert.deepEqual(socket.sent, [original, original])
+  socket.receive({ type: 'audio.ack', speaker: 'caller', seq: 0, next_seq: 1 })
+  assert.equal(socket.sent.at(-1).type, 'audio.end')
+  assert.deepEqual(errors, [])
   capture.dispose()
 })

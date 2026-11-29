@@ -65,17 +65,6 @@ class CallService:
         ]
 
         if (
-            call.analyzed_input_revision
-            != call.analysis_input_revision
-        ):
-
-            facts = [
-                fact
-                for fact in facts
-                if fact.source == "dispatcher"
-            ]
-
-        if (
             assessment is not None
             and call.analyzed_input_revision
             == call.analysis_input_revision

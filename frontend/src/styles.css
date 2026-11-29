@@ -908,6 +908,9 @@ textarea::placeholder {
   overflow-wrap: anywhere;
 }
 
+.segment-provisional p { color: #486579; font-style: italic; }
+.segment-provisional small { color: #486579; font-size: .72rem; }
+
 /* Экраны нагрузки и общий график */
 .shield-grid {
   display: grid;
@@ -1459,14 +1462,14 @@ tbody th {
 .reference-source-list { list-style: none; padding: 0; margin-top: 10px; }
 .reference-source-list li { padding: 10px 0; border-top: 1px solid #e0ecf3; }
 .reference-source-list details { font-size: .8rem; overflow-wrap: anywhere; }
-.call-grid-live { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'transcript fields' 'facts hints' 'urgency decision' 'reference reference'; align-items: start; }
+.call-grid-live { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'transcript fields' 'facts hints' 'urgency decision' 'reference reference'; align-items: stretch; }
 .call-grid-live > .call-column { display: contents; }
 .call-grid-live .transcript-panel { grid-area: transcript; }
 .call-grid-live .call-facts-panel { grid-area: facts; }
 .call-grid-live .call-fields-panel { grid-area: fields; }
 .call-grid-live .call-hints-panel { grid-area: hints; }
 .call-grid-live .urgency-panel { grid-area: urgency; }
-.call-grid-live .call-decision-panel { grid-area: decision; min-width: 0; }
+.call-grid-live .call-decision-panel { grid-area: decision; min-width: 0; display: grid; }
 .call-grid-live .call-reference-panel { grid-area: reference; }
 .call-grid-live .reference-source-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .trend-selector { display: grid; gap: 5px; font-size: .8rem; color: var(--muted); }

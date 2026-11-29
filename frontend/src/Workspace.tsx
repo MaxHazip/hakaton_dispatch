@@ -12,6 +12,7 @@ import type { ArchivedCall } from './demo'
 import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
 import { ReferenceSources } from './ReferenceSources'
 import { questionSource } from './questionSources'
+import { callReferenceReading, referenceSections } from './referenceSources'
 import type { CallDetail, CallSummary, Fact, FactEdit, Priority, TriageEdit } from './types/contracts'
 import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields, unresolvedQuestions, reportedSuspicionQuotes } from './manualChecklist'
 
@@ -145,6 +146,7 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
   const editable = canEditCallFacts(snapshot.call.status, archived, !!onSaveFact)
   const hasCurrentScript = snapshot.scenario_id != null && snapshot.scenario_version != null && snapshot.script_steps.length > 0 && snapshot.questions.length > 0 && snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision
   const source = hasCurrentScript ? questionSource(snapshot.scenario_id, snapshot.scenario_version) : null
+  const reading = callReferenceReading(source?.id ?? null, snapshot.transcript)
   const questions = connected && !archived ? unresolvedQuestions(snapshot.questions, snapshot.facts) : snapshot.questions
   const next = questions.find(item => item.status !== 'answered')
   const fields = manualChecklist(snapshot.facts, snapshot.transcript, hasCurrentScript ? snapshot.questions.map(q => q.fact_code) : [], showAdditional)
@@ -168,8 +170,13 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
       <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Подсказки диспетчеру'} caption={connected ? 'Незаполненные поля учебного шаблона; порядок не определяет срочность' : 'Порядок уточнений'} />
       {connected && live && ambiguousField && <div className="reply-note"><strong>{ambiguousField.code === 'age' ? 'Сколько полных лет человеку?' : 'Повторите, пожалуйста, оба числа давления.'}</strong><p>В записи: «{ambiguousField.ambiguous[0].text}»</p></div>}
       {connected && live && suspicion.length > 0 && <div className="reply-note"><strong>Какое заболевание подозревает заявитель?</strong><p>Уточните формулировку: «{suspicion[suspicion.length - 1].text}»</p></div>}
-      {connected && hasCurrentScript && <p className="analysis-reason" role="status">Актуальный учебный шаблон: {source?.title ?? snapshot.scenario_id}. {source ? `Каталог ${source.protocolVersion}${source.sourceFile ? ` · исходный черновик ${source.sourceFile}` : ' · авторский учебный шаблон'}.` : 'Данные об источнике этой версии отсутствуют.'}</p>}
-      {connected && source?.sourceSha256 && <details className="analysis-reason"><summary>Происхождение вопросов</summary><p>Контрольная сумма исходного черновика: <code>{source.sourceSha256}</code></p><p>Вопросы адаптированы для учебного сбора данных; привязка к странице клинического PDF не установлена.</p></details>}
+      {connected && hasCurrentScript && <div className="reply-note" role="status">
+        <strong>{source?.title ?? 'Учебный список вопросов'}</strong>
+        <p>Сведения из карточки вызова</p>
+        <ul className="hint-fact-summary">{snapshot.facts.filter(fact => fact.status === 'known').map(fact => <li key={fact.code}>{factNames[fact.code] ?? fact.code} — {formatFact(fact)}{fact.source === 'ai' ? ' (проверить)' : ''}</li>)}</ul>
+        <p>Осталось уточнить по шаблону: {questions.length}.</p>
+        {source && <details className="analysis-reason"><summary>Источник и версия шаблона</summary><p>{source.protocolVersion}{source.sourceFile ? ` · ${source.sourceFile}` : ' · авторский учебный шаблон'}</p>{source.sourceSha256 && <p>SHA-256: <code>{source.sourceSha256}</code></p>}</details>}
+      </div>}
       {connected && !live && !hasCurrentScript ? <p>Для этого вызова вопросы по шаблону не сформированы.</p> : connected && !hasCurrentScript ? <div className="reply-note" role="status">
         <strong>{snapshot.suggestion.status === 'unavailable' ? 'Анализ недоступен' : snapshot.suggestion.status === 'pending' || snapshot.analyzed_input_revision !== snapshot.analysis_input_revision || snapshot.analyzed_transcript_revision !== snapshot.transcript_revision ? 'Ожидание актуального анализа' : 'Подходящий учебный шаблон не найден'}</strong>
         {snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision && snapshot.suggestion.status !== 'pending' && snapshot.suggestion.reasons.map((reason, index) => <p key={index}>{reason}</p>)}
@@ -177,13 +184,30 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
       </div> : <ol className="script-list">
         {questions.length === 0 && <li>Все поля выбранного шаблона заполнены. Проверьте значения.</li>}
         {questions.map((question, index) => {
-          const current = !connected && question.id === next?.id && snapshot.call.status === 'active'
+          const current = question.id === next?.id && snapshot.call.status === 'active'
           return <li className={current ? 'script-current' : undefined} key={question.id} aria-current={current ? 'step' : undefined}>
             <span className="step-number">{question.status === 'answered' ? <Check size={15} /> : index + 1}</span>
             <div>{current && <small>Следующее незаполненное поле</small>}<strong>{question.text}</strong>{question.status === 'needs_review' && <small>Проверьте противоречие</small>}</div>
           </li>
         })}
       </ol>}
+      {connected && live && reading.materials.length > 0 && <div className="hint-references">
+        <h3>Дополнительные вопросы из учебных материалов</h3>
+        {reading.materials.map(material => <div className="reply-note" key={material.filename}>
+          <strong>«{material.title}»</strong>
+          <ul className="hint-fact-summary">{material.questions.map(question => <li key={question}>{question}</li>)}</ul>
+          <details className="analysis-reason"><summary>Источник</summary><p>{material.filename} · архив команды · раздел «Скрипт разговора — ключевые вопросы»</p><code>{material.sha256}</code></details>
+        </div>)}
+      </div>}
+      {connected && reading.documents.length > 0 && <div className="hint-references">
+        <h3>Документы по упоминаниям заявителя</h3>
+        {reading.documents.map(document => <div className="reply-note" key={document.id}>
+          <strong>{document.title}</strong>
+          <p>{document.year} · {document.filename}</p>
+          {referenceSections[document.id]?.map(section => <p key={section.page}>{section.title} — стр. {section.page}</p>)}
+        </div>)}
+        <p className="analysis-reason"><a href="https://cr.minzdrav.gov.ru/clin-rec" target="_blank" rel="noopener noreferrer">Открыть каталог клинических рекомендаций</a></p>
+      </div>}
     </section>
     {connected && !archived && <ReferenceSources />}
   </>

@@ -797,6 +797,27 @@ textarea::placeholder {
   font-size: 0.81rem;
   line-height: 1.46;
 }
+.hint-fact-summary {
+  margin: 6px 0 0;
+  padding-left: 17px;
+  list-style: disc;
+  display: grid;
+  gap: 4px;
+  font-size: 0.81rem;
+  line-height: 1.4;
+}
+.hint-references {
+  margin-top: 16px;
+}
+.hint-references h3 {
+  font-size: 0.9rem;
+}
+.hint-references .reply-note {
+  margin-top: 8px;
+}
+.hint-references code {
+  overflow-wrap: anywhere;
+}
 .fact-list li {
   display: grid;
   grid-template-columns: minmax(82px, 1fr) minmax(63px, 1fr) auto;

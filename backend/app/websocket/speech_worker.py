@@ -16,11 +16,13 @@ class SpeechWorker:
         store,
         port: SpeechPort,
         timeout: float = 30,
+        preview_enabled: bool = True,
     ):
         self.buffer = buffer
         self.store = store
         self.port = port
         self.timeout = timeout
+        self.preview_enabled = preview_enabled
 
         self.partials: dict[Speaker, WSTranscriptPartial] = {}
         self.partial_changed = asyncio.Event()
@@ -54,6 +56,7 @@ class SpeechWorker:
     async def run(self):
         call_id = self.buffer.call_id
         stage = "open"
+        draining = False
         try:
             async with asyncio.timeout(self.timeout):
                 await self.port.open(call_id)
@@ -80,15 +83,17 @@ class SpeechWorker:
                         if cleared is not None:
                             # Invalidate the old frame before committing the new snapshot.
                             self.partials.pop(chunk.speaker)
-                    if batches or self.buffer.ended:
+                    if batches or (self.buffer.ended and not draining):
                         started = monotonic()
-                        committed = await self.store.transition("draining" if self.buffer.ended else "open", batches)
+                        ending = self.buffer.ended
+                        committed = await self.store.transition("draining" if ending else "open", batches)
                         self.track_ms("db_max_ms", started)
                         if not committed:
                             return
+                        draining = ending
                     self.metrics["processed"] += 1
 
-                    if not self.buffer.ended:
+                    if not self.buffer.ended and self.preview_enabled:
                         oldest = next(iter(self.buffer.enqueued_at.values()), monotonic())
                         allow_preview = self.buffer.queue.qsize() <= 4 and monotonic() - oldest < 0.5
                         if not allow_preview:
@@ -103,7 +108,7 @@ class SpeechWorker:
 
                 finally:
                     self.buffer.queue.task_done()
-            if not await self.store.transition("draining"):
+            if not draining and not await self.store.transition("draining"):
                 return
             stage = "flush"
             async with asyncio.timeout(self.timeout):

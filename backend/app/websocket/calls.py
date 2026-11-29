@@ -94,7 +94,7 @@ async def call_stream(ws: WebSocket, call_id: UUID):
         active_calls.add(call_id)
         claimed = True
         await send(ws, WSAuthed())
-        buffer = AudioBuffer(call_id)
+        buffer = AudioBuffer(call_id, capacity=settings.ASR_QUEUE_CAPACITY)
         # No automatic restart with partial transcription: preserve committed text.
         if detail.call.status == "active" and detail.call.source in ("demo_replay", "dual_channel") and detail.speech_status == "open":
             factory = getattr(ws.app.state, "speech_port_factory", None)
@@ -113,6 +113,7 @@ async def call_stream(ws: WebSocket, call_id: UUID):
                         store,
                         port,
                         timeout=settings.ASR_TIMEOUT_SECONDS,
+                        preview_enabled=settings.ASR_PREVIEW_ENABLED if settings.ASR_PREVIEW_ENABLED is not None else settings.ASR_DEVICE == "cuda",
                     )
 
                     worker = asyncio.create_task(

@@ -252,11 +252,12 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
         self.speech = FasterWhisperSpeech("test-model", device="cpu", compute_type="int8", beam_size=7, hotwords="возраст давление")
         await self.speech.open(self.call_id)
         self.addAsyncCleanup(self.speech.close, self.call_id)
-        await self.speech.push(chunk(self.call_id, "caller", 0, 0, 500, voiced=True))
+        await self.speech.push(chunk(self.call_id, "caller", 0, 0, 1000, voiced=True))
+        await self.speech.preview(self.call_id, "caller")
         await self.speech.flush(self.call_id)
-        self.assertEqual(options[0]["beam_size"], 7)
-        self.assertEqual(options[0]["hotwords"], "возраст давление")
-        self.assertFalse(options[0]["condition_on_previous_text"])
+        self.assertEqual([call["beam_size"] for call in options], [1, 7])
+        self.assertEqual(options[1]["hotwords"], "возраст давление")
+        self.assertFalse(options[1]["condition_on_previous_text"])
 
     async def test_resending_audio_does_not_repeat_a_final_segment(self):
         await self.speech.open(self.call_id)

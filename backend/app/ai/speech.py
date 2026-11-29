@@ -327,6 +327,7 @@ class FasterWhisperSpeech:
                 call_id,
                 speaker,
                 window,
+                preview=True,
             )
 
             text = " ".join(
@@ -376,7 +377,7 @@ class FasterWhisperSpeech:
         segments.sort(key=lambda segment: (segment.start_ms, segment.id))
         return [SpeechBatch(call_id=call_id, final_segments=segments)] if segments else []
 
-    def _transcribe(self, call_id: UUID, speaker: Speaker, window: _Window) -> list[TranscriptSegment]:
+    def _transcribe(self, call_id: UUID, speaker: Speaker, window: _Window, *, preview: bool = False) -> list[TranscriptSegment]:
         started = time.perf_counter()
         with self._model_lock:
             try:
@@ -384,7 +385,7 @@ class FasterWhisperSpeech:
 
                 audio = np.frombuffer(window.pcm, dtype="<i2").astype(np.float32) / 32768
                 recognized, _ = self._model.transcribe(
-                    audio, **decoder_options(self._beam_size, self._hotwords)
+                    audio, **decoder_options(1 if preview else self._beam_size, self._hotwords)
                 )
                 segments = []
                 next_start = window.start_ms

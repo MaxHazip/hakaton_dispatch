@@ -214,11 +214,24 @@ class LocalTriage:
 
             if re.search(r"\bдавление[?:.,!]?\s*$", turn.text, re.I):
                 caller_label_until = turn.end_ms + 15_000
-            bare_pair = re.fullmatch(r"\s*\d{2,3}\s*(?:на|/)\s*\d{2,3}[.!]?\s*", turn.text, re.I)
             grounded = ground_facts(
                 turn.text,
-                asked_pressure=turn.start_ms <= pressure_context_until or (follows_caller_label and bare_pair is not None),
+                asked_pressure=turn.start_ms <= pressure_context_until,
             )
+            if follows_caller_label:
+                # A preceding explicit label can be separated from its value by
+                # Whisper punctuation. Only accept a pair at the start of this reply.
+                continuation = re.match(
+                    r"^\s*(?:(?:присутствует|составляет|примерно|около)\s*,?\s*)?"
+                    r"(?P<pair>\d{2,3}\s*(?:на|/)\s*\d{2,3})(?=\s*(?:[.!;](?!\d)|$))",
+                    turn.text, re.I,
+                )
+                if continuation:
+                    values = ground_facts(continuation["pair"], asked_pressure=True).get("blood_pressure", [])
+                    for value in values:
+                        pressures = grounded.setdefault("blood_pressure", [])
+                        if value not in pressures:
+                            pressures.append(value)
 
             for code, values in grounded.items():
                 evidence.setdefault(code, []).extend(

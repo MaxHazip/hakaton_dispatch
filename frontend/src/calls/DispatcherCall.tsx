@@ -73,6 +73,7 @@ export function DispatcherCall({
 
     const [analysisError, setAnalysisError] =
         useState('')
+    const [audioDelayed, setAudioDelayed] = useState(false)
 
     const detailRef = useRef(detail)
 
@@ -105,6 +106,7 @@ export function DispatcherCall({
 
             retryAfterClose.current = null
             setAnalysisError('')
+            setAudioDelayed(false)
             // The server arbitrates creation. The Workspace snapshot only detects a later close.
             const previousCall = detailRef.current?.call
 
@@ -156,6 +158,9 @@ export function DispatcherCall({
                         if (!cancelled) onPartial(partial)
                     },
                     onClearPartials,
+                    onBacklog(delayed) {
+                        if (analysisSession.current === session) setAudioDelayed(delayed)
+                    },
                     onSnapshot(next) {
                         setDetail(previous => {
                             if (
@@ -310,6 +315,9 @@ export function DispatcherCall({
                     >
                         {analysisError}
                     </p>
+                )}
+                {audioDelayed && analysisState !== 'error' && (
+                    <p role="status">Передача аудио идёт с задержкой. Запись продолжается, ожидайте завершения обработки.</p>
                 )}
 
             </section>

@@ -53,6 +53,7 @@ def test_live_ws_accepts_dual_channel(monkeypatch, with_preview, slow_snapshot):
     from backend.app.core.security import create_access_token
     from backend.app.schemas.models import CallDetail, CallSummary, Contact, TriageSuggestion, WSTranscriptPartial
     from backend.app.websocket import calls
+    monkeypatch.setattr(calls.settings, "ASR_PREVIEW_ENABLED", with_preview)
 
     call_id, dispatcher_id = uuid4(), uuid4()
     detail = CallDetail(call=CallSummary(id=call_id, shift_id=uuid4(), dispatcher_id=dispatcher_id,

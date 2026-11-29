@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     ASR_DEVICE: str = "cpu"
     ASR_COMPUTE_TYPE: str = "int8"
     ASR_BEAM_SIZE: int = Field(default=5, ge=1, le=10)
+    ASR_PREVIEW_ENABLED: bool | None = None
+    ASR_QUEUE_CAPACITY: int = Field(default=240, ge=32, le=480)
     ASR_HOTWORDS: str | None = Field(default=None, max_length=500)
     AI_E5_MODEL_PATH: Path | None = None
     AI_OLLAMA_URL: str = "http://127.0.0.1:11434"

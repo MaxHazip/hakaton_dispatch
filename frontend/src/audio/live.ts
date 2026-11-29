@@ -11,6 +11,7 @@ interface BaseOptions {
   onPartial?(partial: WSTranscriptPartial): void
   onClearPartials?(callId: string): void
   onMetrics?(metrics: AudioMetrics): void
+  onBacklog?(delayed: boolean): void
   onSnapshot(detail: CallDetail): void
   onError(message: string): void
 }
@@ -81,6 +82,12 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
   let readyTimer: ReturnType<typeof setTimeout> | undefined
   let replayTimer: ReturnType<typeof setTimeout> | undefined
   let stopping = false, ended = false, disposed = false, ready = false, normal = false, inFlight = false
+  let delayed = false
+  function setDelayed(value: boolean) {
+    if (delayed === value) return
+    delayed = value
+    options.onBacklog?.(value)
+  }
   const next = { caller: { seq: 0, time: 0 }, dispatcher: { seq: 0, time: 0 } }
   const pending: { chunk: AudioChunk; capturedAt: number }[] = []
   let beganAt: number | undefined
@@ -151,6 +158,7 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     stopMedia()
     if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     pending.length = 0
+    setDelayed(false)
     options.onClearPartials?.(options.callId)
   }
   function fail(message: string) {
@@ -174,13 +182,15 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
   }
   function enqueue(speaker: Speaker, pcm: ArrayBuffer) {
     if (disposed || normal) return
-    if (pending.length >= 20) { fail('Распознавание не успевает за аудио; используйте ручной режим'); return }
+    // Retain up to a minute of two-channel PCM during temporary server backpressure.
+    if (pending.length >= 480) { fail('Буфер аудио заполнен: сервер длительно не успевает обработать запись'); return }
     const counter = next[speaker]
     const capturedAt = performance.now()
     beganAt ??= capturedAt
     measure(speaker, pcm)
     pending.push({ capturedAt, chunk: { call_id: options.callId, speaker, seq: counter.seq++, start_ms: counter.time,
       pcm_s16le_b64: base64(pcm) } })
+    if (pending.length >= 20) setDelayed(true)
     chunks++
     audioMs += pcm.byteLength / 32
     queuePeak = Math.max(queuePeak, pending.length)
@@ -352,10 +362,13 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
         captureToAckMaxMs = Math.max(captureToAckMaxMs, now - capturedAt)
         clearTimeout(retry)
         clearTimeout(ackTimer)
-        pending.shift(); inFlight = false; pump()
+        pending.shift()
+        if (!pending.length) setDelayed(false)
+        inFlight = false; pump()
       } else if (frame.type === 'error') {
         if (frame.error.code === 'AUDIO_BACKPRESSURE' && pending.length) {
           backpressure++
+          setDelayed(true)
           clearTimeout(retry)
           clearTimeout(ackTimer)
           retry = setTimeout(() => { inFlight = false; pump() }, 250)

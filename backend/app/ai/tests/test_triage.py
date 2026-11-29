@@ -52,6 +52,22 @@ class LocalTriageTests(IsolatedAsyncioTestCase):
         self.assertEqual(result.suggestion.status, "insufficient_data")
         self.assertIsNone(result.suggestion.priority)
 
+    async def test_pressure_continuation_with_filler_and_next_statement(self):
+        texts = ["Здравствуйте, мужчина, 24 года, примерно давление.", "присутствует, 150 на 60. Боль в груди присутствует,"]
+        turns = [TranscriptSegment(id=uuid4(), speaker="caller", start_ms=i * 8000,
+                                   end_ms=i * 8000 + 7000, text=text) for i, text in enumerate(texts)]
+        data = self.input.model_copy(update={"transcript": turns})
+        adapter = LocalTriage(self.corpus, vector, empty_observations)
+        result = await adapter.analyze(data)
+        facts = {fact.code: fact for fact in result.facts}
+        self.assertEqual(facts["blood_pressure"].value.model_dump(), {"systolic": 150, "diastolic": 60})
+        self.assertEqual(facts["blood_pressure"].evidence_segment_ids, [turns[1].id])
+        self.assertTrue(facts["chest_pain"].value)
+        for text in ["Не уверен, 150 на 60.", "В комнате 150 на 60.", "150 на 60?"]:
+            turns[1] = turns[1].model_copy(update={"text": text})
+            result = await adapter.analyze(data.model_copy(update={"transcript": turns}))
+            self.assertNotIn("blood_pressure", {fact.code for fact in result.facts})
+
     async def test_denied_complaints_cannot_select_a_nearest_scenario(self):
         def without_query(text):
             self.assertTrue(text.startswith("passage: "))

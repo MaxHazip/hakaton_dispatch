@@ -217,3 +217,30 @@ test('server backpressure retries the same PCM and prevents a premature audio.en
   assert.deepEqual(errors, [])
   capture.dispose()
 })
+
+test('temporary server backpressure retains more than twenty audio chunks', async t => {
+  const { worklets, sockets, options, errors, timers } = fixture(t)
+  const backlog = []
+  options.onBacklog = delayed => backlog.push(delayed)
+  const capture = await startLiveCapture(options)
+  const socket = sockets[0]
+  socket.receive({ type: 'call.ready', next_seq: { caller: 0, dispatcher: 0 } })
+  socket.receive({ type: 'call.snapshot', data: { speech_status: 'open', call: { status: 'active' } } })
+  worklets[0].emit({ pcm: new ArrayBuffer(8000) })
+  socket.receive({ type: 'error', error: { code: 'AUDIO_BACKPRESSURE', retryable: true } })
+  for (let i = 0; i < 79; i++) worklets[i % 2].emit({ pcm: new ArrayBuffer(8000) })
+  assert.deepEqual(errors, [])
+  capture.stop()
+  worklets.forEach(worklet => worklet.emit({ stopped: true }))
+  const retry = [...timers.values()].find(timer => timer.delay === 250)
+  retry.callback()
+  for (let i = 0; i < 80; i++) {
+    const frame = socket.sent.at(-1)
+    assert.equal(frame.type, 'audio.chunk')
+    socket.receive({ type: 'audio.ack', speaker: frame.data.speaker, seq: frame.data.seq, next_seq: frame.data.seq + 1 })
+  }
+  assert.equal(socket.sent.at(-1).type, 'audio.end')
+  assert.deepEqual(errors, [])
+  assert.deepEqual(backlog, [true, false])
+  capture.dispose()
+})

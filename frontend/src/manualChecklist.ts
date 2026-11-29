@@ -28,7 +28,7 @@ export function manualChecklist(facts: Fact[], transcript: TranscriptSegment[] =
         if (segment.speaker !== 'caller') return []
         const pattern = code === 'age'
           ? /(?:^|[^\p{L}\p{N}])(?<quote>возраст\s*:?\s*\d{1,3}(?:\s*[-–]?е\s+годы|\s*[-–—]\s*\d{1,3}\s*(?:года?|лет)))(?![\p{L}\p{N}])/giu
-          : /(?:^|[^\p{L}\p{N}])(?<quote>(?:давление\s*:?\s*\d{1,3}(?:[.,]\d{1,3}(?!\d|[.,]\d)|(?!\d)(?=\s*(?:$|[,;.!?](?!\d))))|доверение\s*:?\s*\d{1,3}\s+на\s+\d{1,3}(?!\d)))/giu
+          : /(?:^|[^\p{L}\p{N}])(?<quote>(?:давление\s*:?\s*\d{1,3}(?:[.,]\s*\d{1,3}(?!\d|[.,]\d)|(?!\d)(?=\s*(?:$|[,;.!?](?!\d))))|доверение\s*:?\s*\d{1,3}\s+на\s+\d{1,3}(?!\d)))/giu
         return Array.from(segment.text.matchAll(pattern), match => ({ id: segment.id, text: match.groups!.quote }))
       }) : []
     const status = fact?.status === 'conflict' ? 'Противоречие' : fact?.status === 'known'

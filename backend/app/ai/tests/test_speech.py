@@ -191,6 +191,21 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
         batch, = await self.speech.flush(self.call_id)
         self.assertEqual([s.text for s in batch.final_segments], [preview.text])
 
+    async def test_low_confidence_closing_credit_is_ignored(self):
+        class CreditModel(KnownSpeechModel):
+            def transcribe(self, audio, **kwargs):
+                return iter([
+                    SimpleNamespace(start=0, end=.4, text="Продолжение следует.", avg_logprob=-1.2),
+                    SimpleNamespace(start=.4, end=1, text="Продолжение следует.", avg_logprob=-.2),
+                ]), None
+
+        self.provider.WhisperModel = CreditModel
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+        await self.speech.push(chunk(self.call_id, "caller", 0, 0, 1000, voiced=True))
+        batch, = await self.speech.flush(self.call_id)
+        self.assertEqual([(s.start_ms, s.text) for s in batch.final_segments], [(400, "Продолжение следует.")])
+
     def setUp(self):
         self.provider = ModuleType("faster_whisper")
         self.provider.WhisperModel = KnownSpeechModel

@@ -45,3 +45,9 @@ def test_separate_reported_facts_and_unintelligible_recording():
     assert facts["blood_pressure"][0].diastolic == 70
     assert ground_facts("Возраст 2-3 года, вес 60 на 200 км. Больше людей присутствует поэсгенета инфаркт.") == {}
     assert ground_facts("Грудь не болит.")["chest_pain"] == [False]
+
+
+def test_reported_symptom_before_separate_suspicion():
+    assert ground_facts("Боль в груди есть, возможно, подозрение на инфаркт.")["chest_pain"] == [True]
+    assert "chest_pain" not in ground_facts("Возможно боль в груди есть, подозрение на инфаркт.")
+    assert "chest_pain" not in ground_facts("И сам будет в груди есть, возможно, подозрение на инфаркт.")

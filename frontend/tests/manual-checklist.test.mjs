@@ -104,3 +104,9 @@ test('asks to clarify a transcribed age range until a value is provided', () => 
   assert.equal(rows.find(r => r.code === 'blood_pressure').ambiguous.length, 0)
   assert.equal(manualChecklist([{ code: 'age', status: 'known', source: 'dispatcher', value: 3 }], turns)[0].ambiguous.length, 0)
 })
+
+test('pressure separated by a comma and space retains the complete quote', () => {
+  const row = manualChecklist([], [{ id: 'r', speaker: 'caller', text: 'возраста 23 года давление 130, 60' }]).find(r => r.code === 'blood_pressure')
+  assert.deepEqual(row.ambiguous, [{ id: 'r', text: 'давление 130, 60' }])
+  assert.equal(row.status, 'Уточните запись')
+})

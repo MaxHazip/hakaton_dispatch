@@ -86,7 +86,10 @@ def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[V
     for sentence in re.findall(r"[^.!?;\n]+\??", normalized):
         if sentence.endswith("?"):
             continue
-        if _UNCERTAIN.search(sentence):
+        reported = re.split(r",\s*(?=(?:возможно,?\s+)?подозрение\s+на\b)", sentence, maxsplit=1)
+        if len(reported) == 2 and re.search(r"\b(?:есть|присутствует|болит)\s*$", reported[0]):
+            statements.extend(reported)
+        elif _UNCERTAIN.search(sentence):
             statements.append(sentence)
         else:
             statements.extend(re.split(r",\s*а\s+", sentence))

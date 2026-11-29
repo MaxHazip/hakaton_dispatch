@@ -369,6 +369,11 @@ class FasterWhisperSpeech:
                     start_ms = max(next_start, window.start_ms + round(result.start * 1000))
                     end_ms = min(window_end, window.start_ms + round(result.end * 1000))
                     text = result.text.strip()
+                    if text.casefold().rstrip(".! ") == "продолжение следует" and (
+                        getattr(result, "no_speech_prob", 0.0) > 0.6
+                        or getattr(result, "avg_logprob", 0.0) < -1.0
+                    ):
+                        continue
                     if text and start_ms < end_ms and not _SUBTITLE_CREDIT.fullmatch(text):
                         segments.append(
                             TranscriptSegment(

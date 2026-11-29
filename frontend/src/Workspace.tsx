@@ -13,7 +13,7 @@ import { PageHeader, PanelHeading, ZoneBadge } from './Shell'
 import { ReferenceSources } from './ReferenceSources'
 import { questionSource } from './questionSources'
 import type { CallDetail, CallSummary, Fact, FactEdit, Priority, TriageEdit } from './types/contracts'
-import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields, unresolvedQuestions } from './manualChecklist'
+import { factNames, manualChecklist, factEditorValue, booleanFactCodes, canEditCallFacts, optionalFields, unresolvedQuestions, reportedSuspicionQuotes } from './manualChecklist'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const callLabels = { active: 'Активный вызов', completed: 'Вызов завершён', cancelled: 'Вызов отменён' }
@@ -149,6 +149,7 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
   const next = questions.find(item => item.status !== 'answered')
   const fields = manualChecklist(snapshot.facts, snapshot.transcript, hasCurrentScript ? snapshot.questions.map(q => q.fact_code) : [], showAdditional)
   const ambiguousField = fields.find(field => field.ambiguous.length)
+  const suspicion = reportedSuspicionQuotes(snapshot.transcript)
   const live = snapshot.call.status === 'active' && !archived
   return <>
     {connected && <section className="panel script-panel call-fields-panel">
@@ -166,6 +167,7 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
     <section className="panel script-panel call-hints-panel">
       <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Подсказки диспетчеру'} caption={connected ? 'Незаполненные поля учебного шаблона; порядок не определяет срочность' : 'Порядок уточнений'} />
       {connected && live && ambiguousField && <div className="reply-note"><strong>{ambiguousField.code === 'age' ? 'Сколько полных лет человеку?' : 'Повторите, пожалуйста, оба числа давления.'}</strong><p>В записи: «{ambiguousField.ambiguous[0].text}»</p></div>}
+      {connected && live && suspicion.length > 0 && <div className="reply-note"><strong>Какое заболевание подозревает заявитель?</strong><p>Уточните формулировку: «{suspicion[suspicion.length - 1].text}»</p></div>}
       {connected && hasCurrentScript && <p className="analysis-reason" role="status">Актуальный учебный шаблон: {source?.title ?? snapshot.scenario_id}. {source ? `Каталог ${source.protocolVersion}${source.sourceFile ? ` · исходный черновик ${source.sourceFile}` : ' · авторский учебный шаблон'}.` : 'Данные об источнике этой версии отсутствуют.'}</p>}
       {connected && source?.sourceSha256 && <details className="analysis-reason"><summary>Происхождение вопросов</summary><p>Контрольная сумма исходного черновика: <code>{source.sourceSha256}</code></p><p>Вопросы адаптированы для учебного сбора данных; привязка к странице клинического PDF не установлена.</p></details>}
       {connected && !live && !hasCurrentScript ? <p>Для этого вызова вопросы по шаблону не сформированы.</p> : connected && !hasCurrentScript ? <div className="reply-note" role="status">
@@ -188,11 +190,12 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
 }
 
 function FactList({ snapshot, onEvidence }: { snapshot: CallDetail; onEvidence: (id: string) => void }) {
+  const suspicion = reportedSuspicionQuotes(snapshot.transcript)
   return (
     <section className="panel call-facts-panel">
       <PanelHeading icon={<ClipboardList size={20} />} title="Факты вызова" caption="Проверка по репликам" />
       <ul className="fact-list">
-        {snapshot.facts.length === 0 && <li><span>{snapshot.call.status === 'active' ? 'Пока нет извлечённых фактов. Проверьте расшифровку и уточните сведения у заявителя.' : 'На момент закрытия вызова факты не были зафиксированы.'}</span></li>}
+        {snapshot.facts.length === 0 && suspicion.length === 0 && <li><span>{snapshot.call.status === 'active' ? 'Пока нет извлечённых фактов. Проверьте расшифровку и уточните сведения у заявителя.' : 'На момент закрытия вызова факты не были зафиксированы.'}</span></li>}
         {snapshot.facts.map((fact) => (
           <li key={fact.code}>
             <span>{factNames[fact.code] ?? fact.code}</span><strong>{formatFact(fact)}</strong>
@@ -207,6 +210,10 @@ function FactList({ snapshot, onEvidence }: { snapshot: CallDetail; onEvidence: 
             })}
           </li>
         ))}
+        {suspicion.map(segment => <li key={`suspicion-${segment.id}`}>
+          <span>Подозрение со слов заявителя</span><strong>«{segment.text}»<small>Уточнить формулировку</small></strong>
+          <button className="evidence-link" type="button" onClick={() => onEvidence(segment.id)}>{timestamp(segment.start_ms)} <ArrowUpRight size={13} /></button>
+        </li>)}
       </ul>
     </section>
   )
@@ -413,6 +420,7 @@ export function Workspace({ snapshot, partials, history, reviewed, playing, onTo
                 <PanelHeading icon={<Sparkles size={20} />} title="Предварительная срочность" />
                 <div role="status"><ZoneBadge zone={snapshot.suggestion.priority ?? "unknown"} label={snapshot.suggestion.priority ? undefined : "Категория не подтверждена"} /></div>
                 <p className="analysis-reason">Анализ: {analysisLabels[snapshot.suggestion.status]}</p>
+                {connected && !snapshot.suggestion.priority && <p className="analysis-reason">Автоматическая клиническая категория не настроена. Доступно решение диспетчера.</p>}
                 {connected && <p className="analysis-reason">Обработано: {snapshot.analyzed_input_revision ?? '—'} / {snapshot.analysis_input_revision}</p>}
                 {connected && !finished && snapshot.analysis_input_revision > 0 && ['pending', 'unavailable'].includes(snapshot.suggestion.status) && onRetryAnalysis && (
                   <button className="button button-secondary" disabled={retryBusy} type="button" onClick={onRetryAnalysis}>Повторить анализ</button>

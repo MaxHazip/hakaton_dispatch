@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { manualChecklist, factEditorValue, canEditCallFacts, unresolvedQuestions } from '../src/manualChecklist.ts'
+import { manualChecklist, factEditorValue, canEditCallFacts, unresolvedQuestions, reportedSuspicionQuotes } from '../src/manualChecklist.ts'
 import { demoJobs, queuePriority } from '../src/demoQueue.ts'
 
 test('empty snapshot shows all seven fields without default values', () => {
   const rows = manualChecklist([])
   assert.equal(rows.length, 7)
   assert(rows.every(row => row.status === 'Не заполнено' && row.fact === undefined))
+})
+
+test('ambiguous duration and reported suspicion retain source wording', () => {
+  const transcript = [
+    { id: 'a', speaker: 'caller', text: 'с 15 лет давление 150 на 60 больше' },
+    { id: 'b', speaker: 'caller', text: 'и присутствуют возможные подозрения лишь в арте.' },
+    { id: 'c', speaker: 'dispatcher', text: 'Подозрение на инфаркт?' },
+  ]
+  const age = manualChecklist([], transcript)[0]
+  assert.equal(age.fact, undefined)
+  assert.equal(age.ambiguous[0].text, 'с 15 лет')
+  assert.deepEqual(reportedSuspicionQuotes(transcript), [transcript[1]])
+  assert.equal(reportedSuspicionQuotes([{ id: 'd', speaker: 'caller', text: 'Подозрение на инфаркт' }])[0].text, 'Подозрение на инфаркт')
 })
 
 test('manual editing is available for active calls only, independently of audio status', () => {

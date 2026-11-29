@@ -27,7 +27,7 @@ export function manualChecklist(facts: Fact[], transcript: TranscriptSegment[] =
       ? transcript.flatMap(segment => {
         if (segment.speaker !== 'caller') return []
         const pattern = code === 'age'
-          ? /(?:^|[^\p{L}\p{N}])(?<quote>возраст\s*:?\s*\d{1,3}(?:\s*[-–]?е\s+годы|\s*[-–—]\s*\d{1,3}\s*(?:года?|лет)))(?![\p{L}\p{N}])/giu
+          ? /(?:^|[^\p{L}\p{N}])(?<quote>(?:возраст\s*:?\s*\d{1,3}(?:\s*[-–]?е\s+годы|\s*[-–—]\s*\d{1,3}\s*(?:года?|лет))|с\s+\d{1,3}\s+(?:лет|года?)))(?![\p{L}\p{N}])/giu
           : /(?:^|[^\p{L}\p{N}])(?<quote>(?:давление\s*:?\s*\d{1,3}(?:[.,]\s*\d{1,3}(?!\d|[.,]\d)|(?!\d)(?=\s*(?:$|[,;.!?](?!\d))))|доверение\s*:?\s*\d{1,3}\s+на\s+\d{1,3}(?!\d)))/giu
         return Array.from(segment.text.matchAll(pattern), match => ({ id: segment.id, text: match.groups!.quote }))
       }) : []
@@ -35,6 +35,11 @@ export function manualChecklist(facts: Fact[], transcript: TranscriptSegment[] =
       ? fact.source === 'dispatcher' ? 'Введено вручную' : 'Извлечено, проверьте' : ambiguous.length ? 'Уточните запись' : 'Не заполнено'
     return { code, label, status, fact, ambiguous }
   })
+}
+
+export function reportedSuspicionQuotes(transcript: TranscriptSegment[]) {
+  return transcript.filter(segment => segment.speaker === 'caller' &&
+    /(?<!\p{L})подозрен[\p{L}]*(?!\p{L})/iu.test(segment.text))
 }
 
 export function unresolvedQuestions(questions: Question[], facts: Fact[]) {

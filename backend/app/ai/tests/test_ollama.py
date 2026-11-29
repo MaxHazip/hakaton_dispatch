@@ -88,3 +88,7 @@ def test_ollama_rejects_truncated_generation(ollama):
 
     with pytest.raises(AIUnavailable):
         adapter.extract([])
+
+
+def test_default_model_matches_demo_configuration():
+    assert LocalOllama("http://127.0.0.1:11434").model == "qwen2.5:3b-instruct"

@@ -49,7 +49,7 @@ EXTRACTION_PROMPT = (
     "symptoms: dizziness (головокружение), chest_pain (боль в груди), shortness_of_breath (одышка или трудно дышать), "
     "loss_of_consciousness (потеря сознания). True при наличии симптома, false при явном отрицании этого же симптома. "
     "Дополнительные поля can_speak_full_sentences, regained_consciousness и head_impact — только явно названное поле "
-    "с ответом да или нет, без выводов из других сведений. "
+    "с ответом да или нет либо с прямым утверждением или отрицанием, без выводов из других сведений. "
     "numbers: age (возраст в годах) и onset_minutes (сколько минут назад началось). Записывай числа цифрами. "
     "pressures: blood_pressure как пара systolic и diastolic, только если в цитате сообщены оба числа. "
     "На реплику «Можете мне помочь?» ответ: {\"symptoms\":[],\"numbers\":[],\"pressures\":[]}. "
@@ -63,7 +63,7 @@ EXTRACTION_PROMPT = (
 
 
 class LocalOllama:
-    def __init__(self, base_url: str, model: str = "qwen3:4b", timeout_seconds: float = 5):
+    def __init__(self, base_url: str, model: str = "qwen2.5:3b-instruct", timeout_seconds: float = 5):
         parts = urlsplit(base_url)
         if (parts.scheme != "http" or parts.hostname not in {"localhost", "127.0.0.1", "::1"}
                 or parts.username or parts.password or parts.path not in {"", "/"} or parts.query or parts.fragment):

@@ -537,7 +537,7 @@ class LocalTriage:
 
 
 def create_local_triage(corpus_path: Path, model_dir: Path, *, ollama_url: str = "http://127.0.0.1:11434",
-                        ollama_model: str = "qwen3:4b", ollama_timeout: float = DEFAULT_OLLAMA_TIMEOUT,
+                        ollama_model: str = "qwen2.5:3b-instruct", ollama_timeout: float = DEFAULT_OLLAMA_TIMEOUT,
                         analysis_timeout: float = DEFAULT_ANALYSIS_TIMEOUT, extract_only: bool = False) -> LocalTriage:
     """Load the approved or draft corpus and models once at backend startup."""
     corpus = ScenarioCorpus.model_validate_json(corpus_path.read_bytes())

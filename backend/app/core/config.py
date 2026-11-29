@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     ASR_HOTWORDS: str | None = Field(default=None, max_length=500)
     AI_E5_MODEL_PATH: Path | None = None
     AI_OLLAMA_URL: str = "http://127.0.0.1:11434"
-    AI_OLLAMA_MODEL: str = "qwen3:4b"
+    AI_OLLAMA_MODEL: str = "qwen2.5:3b-instruct"
     AI_ANALYSIS_TIMEOUT_SECONDS: int = Field(default=30, ge=5, le=120)
     AI_APPROVED_PRIORITY_VERSIONS: dict[str, str] = Field(default_factory=dict)
     DASHBOARD_AGGREGATION_ENABLED: bool = False

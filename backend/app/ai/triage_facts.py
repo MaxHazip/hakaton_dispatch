@@ -46,15 +46,15 @@ def _number(text: str) -> int | None:
 _SYMPTOMS = {
     "dizziness": (
         r"\b(?:головокружени\w*|кружится голова|голова кружится|закружилась голова|голова закружилась)\b",
-        r"\bголова не кружится\b|\bне кружится голова\b|\bголовокружени\w* нет\b|\bнет головокружени\w*\b",
+        r"\bголова не кружится\b|\bне кружится голова\b|\bголовокружени\w* нет(?:у)?\b|\bнет головокружени\w*\b",
     ),
     "chest_pain": (
-        r"\b(?:бол(?:ь|и) в груди|болит в груди|в груди болит)\b",
-        r"\bбол(?:ь|и) в груди нет\b|\bнет боли в груди\b|\bв груди не болит\b|\bне болит в груди\b",
+        r"\b(?:бол(?:ь|и) в груди|болит в груди|в груди болит|болит грудь|грудь болит)\b",
+        r"\bбол(?:ь|и) в груди нет(?:у)?\b|\bнет боли в груди\b|\bв груди не болит\b|\bгрудь не болит\b|\bне болит грудь\b|\bне болит в груди\b",
     ),
     "shortness_of_breath": (
         r"\b(?:одышк[аиу]|тяжело дышать|трудно дышать)\b",
-        r"\bодышки нет\b|\bнет одышки\b|\b(?:не тяжело|не трудно) дышать\b|\bдышать не (?:тяжело|трудно)\b",
+        r"\bодышки нет(?:у)?\b|\bнет одышки\b|\b(?:не тяжело|не трудно) дышать\b|\bдышать не (?:тяжело|трудно)\b",
     ),
     "loss_of_consciousness": (
         r"\b(?:(?:по)?терял[аи]? сознание|сознание (?:(?:я|он|она) )?(?:по)?терял[аи]?)\b",
@@ -82,9 +82,15 @@ def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[V
         after = normalized[match.end():]
         if not _UNCERTAIN.search(before) and not re.search(r"\bне\s*$", before) and not re.match(r"\s*,\s*(?:возможно|не уверен\w*|не знаю|не помню)\b", after):
             grounded.setdefault("age", []).append(int(match[1]))
-    for clause in re.findall(r"[^.!?;\n]+\??", normalized):
-        if clause.endswith("?"):
+    statements = []
+    for sentence in re.findall(r"[^.!?;\n]+\??", normalized):
+        if sentence.endswith("?"):
             continue
+        if _UNCERTAIN.search(sentence):
+            statements.append(sentence)
+        else:
+            statements.extend(re.split(r",\s*а\s+", sentence))
+    for clause in statements:
         for code, label in _OPTIONAL_LABELS.items():
             match = re.fullmatch(rf"\s*{label}(?:\s*:\s*|\s+)(да|нет)\s*", clause)
             if match:

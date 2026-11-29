@@ -147,13 +147,16 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
   const source = hasCurrentScript ? questionSource(snapshot.scenario_id, snapshot.scenario_version) : null
   const questions = connected && !archived ? unresolvedQuestions(snapshot.questions, snapshot.facts) : snapshot.questions
   const next = questions.find(item => item.status !== 'answered')
+  const fields = manualChecklist(snapshot.facts, snapshot.transcript, hasCurrentScript ? snapshot.questions.map(q => q.fact_code) : [], showAdditional)
+  const ambiguousField = fields.find(field => field.ambiguous.length)
+  const live = snapshot.call.status === 'active' && !archived
   return <>
     {connected && <section className="panel script-panel call-fields-panel">
       <PanelHeading icon={<ClipboardList size={21} />} title="Поля вызова" caption="Проверка и уточнение данных" />
       {!editable && <p className="analysis-reason">{snapshot.call.status === 'cancelled' ? 'Вызов отменён. Поля доступны только для просмотра. Начните новый вызов для ввода данных.' : snapshot.call.status === 'completed' || archived ? 'Карточка сохранена. Поля доступны только для просмотра.' : 'Редактирование недоступно в этом режиме.'}</p>}
       {editable && <><p className="analysis-reason">Поля можно изменять и после остановки аудио, до сохранения или отмены вызова.</p><button type="button" className="button button-secondary fact-expand" aria-expanded={showAdditional} onClick={() => setShowAdditional(value => !value)}>{showAdditional ? 'Скрыть незаполненные дополнительные поля' : 'Показать дополнительные поля'}</button></>}
       <ul className="fact-list inline-facts">
-        {manualChecklist(snapshot.facts, snapshot.transcript, hasCurrentScript ? snapshot.questions.map(q => q.fact_code) : [], showAdditional).map(item => <li key={item.code}>
+        {fields.map(item => <li key={item.code}>
           <span>{item.label}</span>
           <strong>{item.fact?.status === 'known' ? formatFact(item.fact) : item.status}{item.fact?.status === 'known' && <small>{item.status}</small>}{item.ambiguous.map((entry, index) => <small className="ambiguous-quote" key={`${entry.id}-${index}`}>В записи: «{entry.text}»</small>)}</strong>
           {editable && onSaveFact && <InlineFact key={`${snapshot.call.id}:${item.code}`} snapshot={snapshot} code={item.code} busy={busy} onSave={onSaveFact} onOpen={() => {if (optionalFields.has(item.code)) setShowAdditional(true)}} />}
@@ -162,14 +165,13 @@ function CallScript({ snapshot, archived = false, connected = false, onSaveFact,
     </section>}
     <section className="panel script-panel call-hints-panel">
       <PanelHeading icon={<MessageCircleQuestion size={21} />} title={archived ? 'Протокол разговора' : 'Подсказки диспетчеру'} caption={connected ? 'Незаполненные поля учебного шаблона; порядок не определяет срочность' : 'Порядок уточнений'} />
-      {connected && !archived && <div className="reply-note"><strong>Фраза для продолжения разговора</strong><p>«Я вас слышу. Записываю сообщённые сведения и уточню недостающие данные.»</p></div>}
+      {connected && live && ambiguousField && <div className="reply-note"><strong>{ambiguousField.code === 'age' ? 'Сколько полных лет человеку?' : 'Повторите, пожалуйста, оба числа давления.'}</strong><p>В записи: «{ambiguousField.ambiguous[0].text}»</p></div>}
       {connected && hasCurrentScript && <p className="analysis-reason" role="status">Актуальный учебный шаблон: {source?.title ?? snapshot.scenario_id}. {source ? `Каталог ${source.protocolVersion}${source.sourceFile ? ` · исходный черновик ${source.sourceFile}` : ' · авторский учебный шаблон'}.` : 'Данные об источнике этой версии отсутствуют.'}</p>}
       {connected && source?.sourceSha256 && <details className="analysis-reason"><summary>Происхождение вопросов</summary><p>Контрольная сумма исходного черновика: <code>{source.sourceSha256}</code></p><p>Вопросы адаптированы для учебного сбора данных; привязка к странице клинического PDF не установлена.</p></details>}
-      {connected && !hasCurrentScript ? <div className="reply-note" role="status">
+      {connected && !live && !hasCurrentScript ? <p>Для этого вызова вопросы по шаблону не сформированы.</p> : connected && !hasCurrentScript ? <div className="reply-note" role="status">
         <strong>{snapshot.suggestion.status === 'unavailable' ? 'Анализ недоступен' : snapshot.suggestion.status === 'pending' || snapshot.analyzed_input_revision !== snapshot.analysis_input_revision || snapshot.analyzed_transcript_revision !== snapshot.transcript_revision ? 'Ожидание актуального анализа' : 'Подходящий учебный шаблон не найден'}</strong>
         {snapshot.analyzed_input_revision === snapshot.analysis_input_revision && snapshot.analyzed_transcript_revision === snapshot.transcript_revision && snapshot.suggestion.status !== 'pending' && snapshot.suggestion.reasons.map((reason, index) => <p key={index}>{reason}</p>)}
-        <p>Проверьте исходную реплику и заполните явно сообщённые сведения в полях вызова. Заявленное предположение о заболевании не является подтверждённым диагнозом.</p>
-        <p>Справочные документы без экспертного согласования не используются как инструкции. Срочность определяет диспетчер.</p>
+        {live && !ambiguousField && <p>«Повторите, пожалуйста, что именно беспокоит человека сейчас?»</p>}
       </div> : <ol className="script-list">
         {questions.length === 0 && <li>Все поля выбранного шаблона заполнены. Проверьте значения.</li>}
         {questions.map((question, index) => {
@@ -190,7 +192,7 @@ function FactList({ snapshot, onEvidence }: { snapshot: CallDetail; onEvidence: 
     <section className="panel call-facts-panel">
       <PanelHeading icon={<ClipboardList size={20} />} title="Факты вызова" caption="Проверка по репликам" />
       <ul className="fact-list">
-        {snapshot.facts.length === 0 && <li><span>Пока нет подтверждённых извлечённых данных. Проверьте транскрипцию и заполните поля вручную.</span></li>}
+        {snapshot.facts.length === 0 && <li><span>{snapshot.call.status === 'active' ? 'Пока нет извлечённых фактов. Проверьте расшифровку и уточните сведения у заявителя.' : 'На момент закрытия вызова факты не были зафиксированы.'}</span></li>}
         {snapshot.facts.map((fact) => (
           <li key={fact.code}>
             <span>{factNames[fact.code] ?? fact.code}</span><strong>{formatFact(fact)}</strong>
@@ -234,6 +236,7 @@ function DecisionForm({ snapshot, reviewed, onConfirm, onFinish, connected = fal
   return (
     <section className="panel">
       <PanelHeading icon={<ClipboardCheck size={21} />} title="Решение диспетчера" />
+      {!active && !decision && <p className="analysis-reason">{snapshot.call.status === 'cancelled' ? 'Вызов отменён до подтверждения решения. Карточка не создана.' : 'В карточке отсутствует сохранённое решение.'}</p>}
       {decision && (
         <div className={`decision-feedback zone-${reviewed ? 'green' : 'yellow'}`} role="status">
           {reviewed ? <Check size={17} /> : <ShieldAlert size={17} />}
@@ -419,7 +422,7 @@ export function Workspace({ snapshot, partials, history, reviewed, playing, onTo
                   <button className="text-button" type="button" onClick={onFailAnalysis}>Имитировать сбой ИИ</button>
                 )}
               </section>
-              <div className="call-decision-panel"><DecisionForm key={`${snapshot.call.id}:${snapshot.analysis_input_revision}`} snapshot={snapshot} reviewed={reviewed} onConfirm={onConfirm} connected={connected} manualOverride={manualOverride} onManualOverrideChange={onManualOverrideChange} busy={retryBusy} onFinish={() => {
+              <div className="call-decision-panel"><DecisionForm key={snapshot.call.id} snapshot={snapshot} reviewed={reviewed} onConfirm={onConfirm} connected={connected} manualOverride={manualOverride} onManualOverrideChange={onManualOverrideChange} busy={retryBusy} onFinish={() => {
                 onFinish()
                 if (!connected) setView('history')
               }} /></div>

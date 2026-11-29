@@ -96,3 +96,11 @@ test('known facts and answered questions are not offered again', () => {
   const facts = [{ code: 'age', value: 46, status: 'known' }, { code: 'blood_pressure', status: 'conflict', value: null }]
   assert.deepEqual(unresolvedQuestions(questions, facts).map(q => q.id), ['pressure', 'onset'])
 })
+
+test('asks to clarify a transcribed age range until a value is provided', () => {
+  const turns = [{ id: 'r', speaker: 'caller', text: 'возраст 2-3 года, вес 60 на 200 км' }]
+  const rows = manualChecklist([], turns)
+  assert.deepEqual(rows.find(r => r.code === 'age').ambiguous, [{ id: 'r', text: 'возраст 2-3 года' }])
+  assert.equal(rows.find(r => r.code === 'blood_pressure').ambiguous.length, 0)
+  assert.equal(manualChecklist([{ code: 'age', status: 'known', source: 'dispatcher', value: 3 }], turns)[0].ambiguous.length, 0)
+})

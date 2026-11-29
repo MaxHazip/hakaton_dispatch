@@ -7,7 +7,6 @@ import { StressPage } from './Stress'
 import { Workspace } from './Workspace'
 import { SupervisorPage } from './Supervisor'
 import type { DemoRoster } from './demoRoster'
-import LiveDemo from './LiveDemo'
 import { CallerPage } from './calls/CallerPage'
 import { DispatcherCall } from './calls/DispatcherCall'
 import type { ArchivedCall } from './demo'
@@ -150,6 +149,16 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
       return true
     } catch (e) { setError(String(e)); return false } finally { setBusy(false) }
   }
+  async function cancelCall() {
+    if (!detail || busy || !window.confirm('Отменить вызов без сохранения карточки? После отмены поля доступны только для просмотра.')) return
+    setBusy(true); setError('')
+    try {
+      const next = await api<CallDetail>(`/calls/${detail.call.id}/cancel`, token, 'POST', {
+        expected_revision: detail.revision, reason: 'Отменено диспетчером',
+      })
+      setDetail(old => old?.call.id === next.call.id && next.revision >= old.revision ? next : old)
+    } catch (e) { setError(String(e)) } finally { setBusy(false) }
+  }
   async function finish() {
     if (!detail || busy) return
     if (!override.trim()) { setError('Введите причину ручного завершения'); return }
@@ -174,7 +183,8 @@ function Dispatcher({ session, onLogout }: { session: LoginResponse; onLogout: (
     <div hidden={shield}>
       <div hidden={view === 'history'}>
         <DispatcherCall token={token} detail={detail} setDetail={setDetail} onPartial={onPartial} onClearPartials={onClearPartials} />
-        <LiveDemo token={token} detail={detail} setDetail={setDetail} onPartial={onPartial} onClearPartials={onClearPartials} /></div>
+        {detail?.call.status === 'active' && <button className="button button-secondary" disabled={busy} onClick={() => void cancelCall()}>Отменить вызов без карточки</button>}
+      </div>
       <Workspace snapshot={detail} partials={partials} history={history} cancelled={cancelled} historyLoading={historyLoading} historyError={historyError} onRefreshHistory={() => void loadHistory()} controlledView={view} onViewChange={setView} reviewed={reviewed} playing={false} connected onTogglePlaying={() => {}} onNextTurn={() => {}} onReset={() => {}} onFailAnalysis={() => {}} onConfirm={(edit: TriageEdit) => void update('/triage', edit)} onFinish={() => void finish()} onRetryAnalysis={() => void retryAnalysis()} retryBusy={busy} onSaveFact={async (code, body) => await update(`/facts/${code}`, body)} manualOverride={override} onManualOverrideChange={setOverride} />
 
     </div>

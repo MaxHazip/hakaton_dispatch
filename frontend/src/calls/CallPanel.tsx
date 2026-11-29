@@ -330,7 +330,7 @@ export function CallPanel({
                                 onClick={voice.hangup}
                             >
                                 <PhoneOff size={18} />
-                                Завершить
+                                Завершить разговор
                             </button>
                         )}
 

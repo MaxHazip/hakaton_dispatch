@@ -36,3 +36,12 @@ def test_instrumental_age_with_single_pressure_number():
     assert facts["age"] == [46]
     assert "blood_pressure" not in facts
     assert "age" not in ground_facts("Возможно, мужчина возрастом 46 лет.")
+
+
+def test_separate_reported_facts_and_unintelligible_recording():
+    facts = ground_facts("Грудь болит, а одышки нету, давление 156 на 70.")
+    assert facts["chest_pain"] == [True]
+    assert facts["shortness_of_breath"] == [False]
+    assert facts["blood_pressure"][0].diastolic == 70
+    assert ground_facts("Возраст 2-3 года, вес 60 на 200 км. Больше людей присутствует поэсгенета инфаркт.") == {}
+    assert ground_facts("Грудь не болит.")["chest_pain"] == [False]

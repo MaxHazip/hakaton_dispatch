@@ -100,6 +100,18 @@ def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[V
             match = re.fullmatch(rf"\s*{label}(?:\s*:\s*|\s+)(да|нет)\s*", clause)
             if match:
                 grounded.setdefault(code, []).append(match[1] == "да")
+        # Accept literal standalone replies in either common word order.
+        speech = re.fullmatch(
+            r"\s*(?:(?:он|она|человек|пациент)\s+)?"
+            r"(?:(?P<front>не\s+)?может\s+говорить\s+(?:целыми|цельными)\s+фразами"
+            r"|говорить\s+(?:целыми|цельными)\s+фразами\s+(?P<back>не\s+)?может"
+            r"|говорить\s+фразами\s+(?:целыми|цельными)\s+(?P<inverted>не\s+)?может)\s*",
+            clause,
+        )
+        if speech:
+            grounded.setdefault("can_speak_full_sentences", []).append(
+                not any(speech.group(name) for name in ("front", "back", "inverted"))
+            )
         for code, (positive, negative) in _SYMPTOMS.items():
             if _UNCERTAIN.search(clause):
                 continue
@@ -131,7 +143,7 @@ def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[V
                     if (_AGE_QUALIFIER.search(previous) or re.match(r"\s+назад\b", suffix)
                             or re.match(r"\s*,\s*(?:возможно|не уверен\w*|не знаю|не помню)\b", suffix)):
                         continue
-                if code == "onset_minutes" and not re.search(r"начал|появил|голов|груд", clause):
+                if code == "onset_minutes" and not re.search(r"начал|появил|голов|груд|\bстало\s+(?:трудно|тяжело)\s+дышать\b|\bдышать\s+стало\s+(?:трудно|тяжело)\b", clause):
                     continue
                 grounded.setdefault(code, []).append(value)
 

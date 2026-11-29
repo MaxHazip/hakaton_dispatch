@@ -52,6 +52,29 @@ class LocalTriageTests(IsolatedAsyncioTestCase):
         self.assertEqual(result.suggestion.status, "insufficient_data")
         self.assertIsNone(result.suggestion.priority)
 
+    async def test_followup_answers_update_later_revision(self):
+        adapter = LocalTriage(self.corpus, vector, empty_observations)
+        first = TranscriptSegment(id=uuid4(), speaker="caller", start_ms=0, end_ms=2000,
+                                  text="Мне 24 года. Есть одышка.")
+        reply = TranscriptSegment(id=uuid4(), speaker="caller", start_ms=91000, end_ms=95000,
+                                  text="Дышать стало трудно минут 15 назад. Говорить фразами цельными не может.")
+        original = self.input.model_copy(update={"transcript": [first]})
+        initial = await adapter.analyze(original)
+        self.assertNotIn("onset_minutes", {fact.code for fact in initial.facts})
+        updated = await adapter.analyze(original.model_copy(update={
+            "transcript": [first, reply],
+            "transcript_revision": original.transcript_revision + 1,
+            "input_revision": original.input_revision + 1,
+        }))
+        facts = {fact.code: fact for fact in updated.facts}
+        self.assertEqual(facts["age"].value, 24)
+        self.assertEqual(facts["onset_minutes"].value, 15)
+        self.assertIs(facts["can_speak_full_sentences"].value, False)
+        self.assertIn(reply.id, facts["can_speak_full_sentences"].evidence_segment_ids)
+        self.assertFalse({"onset_minutes", "can_speak_full_sentences"} & {
+            question.fact_code for question in updated.questions if question.status != "answered"
+        })
+
     async def test_pressure_continuation_with_filler_and_next_statement(self):
         texts = ["Здравствуйте, мужчина, 24 года, примерно давление.", "присутствует, 150 на 60. Боль в груди присутствует,"]
         turns = [TranscriptSegment(id=uuid4(), speaker="caller", start_ms=i * 8000,

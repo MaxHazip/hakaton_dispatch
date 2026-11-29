@@ -22,6 +22,39 @@ def test_invalid_audio():
 def test_no_priority_from_insufficient_data():
     d=read('triage-output')['suggestion']; d['priority']='green'
     with pytest.raises(ValidationError): m.TriageSuggestion.model_validate(d)
+
+def test_versioned_script_contract():
+    old = read('triage-output')
+    for key in ('script_steps', 'scenario_id', 'scenario_version'):
+        old.pop(key, None)
+    assert m.TriageOutput.model_validate(old).script_steps == []
+    step = dict(id='review_transcript', order=0, kind='action', text='Проверить расшифровку', status='pending')
+    new = old | dict(scenario_id='synthetic_review', scenario_version='1', script_steps=[step])
+    assert m.TriageOutput.model_validate(new).script_steps[0].id == step['id']
+    with pytest.raises(ValidationError): m.TriageOutput.model_validate(new | {'scenario_version': None})
+    with pytest.raises(ValidationError): m.TriageOutput.model_validate(new | {'script_steps': [step, step]})
+    with pytest.raises(ValidationError): m.TriageOutput.model_validate(new | {'script_steps': [step | {'order': 2}, step | {'id': 'other'}]})
+
+def test_shared_fact_catalogue():
+    from backend.app.schemas.facts import BASE_FACT_CODES, FACT_FIELDS, valid_fact_value
+    assert BASE_FACT_CODES == {
+        'age', 'chest_pain', 'shortness_of_breath', 'blood_pressure',
+        'dizziness', 'onset_minutes', 'loss_of_consciousness',
+    }
+    optional = {'can_speak_full_sentences', 'regained_consciousness', 'head_impact'}
+    assert set(FACT_FIELDS) == BASE_FACT_CODES | optional
+    for code in optional:
+        assert FACT_FIELDS[code] == (bool, None)
+        assert valid_fact_value(code, True)
+        assert valid_fact_value(code, False)
+        assert not valid_fact_value(code, 'false')
+        assert not valid_fact_value(code, 1)
+        assert not valid_fact_value(code, None)
+    assert valid_fact_value('dizziness', True)
+    assert valid_fact_value('onset_minutes', 10)
+    assert valid_fact_value('loss_of_consciousness', False)
+    assert not valid_fact_value('loss_of_consciousness', 'false')
+    assert not valid_fact_value('onset_minutes', '10')
 def test_unknown_stress_not_green():
     d=read('stress-result'); d['zone']='green'
     with pytest.raises(ValidationError): m.StressResult.model_validate(d)

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "dizziness",
+    "version": "4b0aee1e39c1cbee104f39a91d160f22beae98fc0e1449d1dea64c756b00575a",
+    "protocolVersion": "demo-data-entry-v1",
+    "title": "Сообщение о головокружении",
+    "sourceFile": null,
+    "sourceSha256": null
+  },
+  {
+    "id": "chest_pain",
+    "version": "071a460d900997ccd3f77a19f1acc7d64a0cac5b0d1f4ff49f810ad7dd81e076",
+    "protocolVersion": "demo-data-entry-v1",
+    "title": "Сообщение о боли в груди",
+    "sourceFile": null,
+    "sourceSha256": null
+  },
+  {
+    "id": "breathing_complaint",
+    "version": "3be30caef246b3fba46d0fc916bfaf2af2befbc0cd4266425420b536638b7161",
+    "protocolVersion": "demo-data-entry-v1",
+    "title": "Сообщение о затруднении дыхания",
+    "sourceFile": "04_dyspnea.md",
+    "sourceSha256": "8c221f90ff44c206314ae2a9999b3fc88bfee73a5409903b0147e4d998207b6f"
+  },
+  {
+    "id": "consciousness_loss_report",
+    "version": "0d103612907ab081dd6c38e024b32808b86342dd93cce9d54f1125900e6cf0fe",
+    "protocolVersion": "demo-data-entry-v1",
+    "title": "Сообщение о потере сознания",
+    "sourceFile": "08_fainting.md",
+    "sourceSha256": "e01557996f9d53eaea0d99959eaaf21e719521b5ade67ed77084766ceea2b60f"
+  }
+]

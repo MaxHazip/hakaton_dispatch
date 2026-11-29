@@ -3,6 +3,42 @@
     "CallDetail": {
       "additionalProperties": false,
       "properties": {
+        "scenario_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenario Id"
+        },
+        "scenario_version": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenario Version"
+        },
+        "script_steps": {
+          "items": {
+            "$ref": "#/$defs/ScriptStep"
+          },
+          "title": "Script Steps",
+          "type": "array"
+        },
         "call": {
           "$ref": "#/$defs/CallSummary"
         },
@@ -445,6 +481,55 @@
       "title": "Question",
       "type": "object"
     },
+    "ScriptStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 0,
+          "title": "Order",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "question",
+            "action"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "completed",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "kind",
+        "text",
+        "status"
+      ],
+      "title": "ScriptStep",
+      "type": "object"
+    },
     "TranscriptSegment": {
       "additionalProperties": false,
       "properties": {
@@ -734,6 +819,55 @@
       },
       "title": "WSPong",
       "type": "object"
+    },
+    "WSTranscriptPartial": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "transcript.partial",
+          "default": "transcript.partial",
+          "title": "Type",
+          "type": "string"
+        },
+        "call_id": {
+          "format": "uuid",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "speaker": {
+          "enum": [
+            "caller",
+            "dispatcher"
+          ],
+          "title": "Speaker",
+          "type": "string"
+        },
+        "start_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Ms"
+        },
+        "text": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call_id",
+        "speaker"
+      ],
+      "title": "WSTranscriptPartial",
+      "type": "object"
     }
   },
   "discriminator": {
@@ -743,7 +877,8 @@
       "call.ready": "#/$defs/WSCallReady",
       "call.snapshot": "#/$defs/WSCallSnapshot",
       "error": "#/$defs/WSError",
-      "pong": "#/$defs/WSPong"
+      "pong": "#/$defs/WSPong",
+      "transcript.partial": "#/$defs/WSTranscriptPartial"
     },
     "propertyName": "type"
   },
@@ -765,6 +900,9 @@
     },
     {
       "$ref": "#/$defs/WSCallSnapshot"
+    },
+    {
+      "$ref": "#/$defs/WSTranscriptPartial"
     }
   ],
   "$schema": "https://json-schema.org/draft/2020-12/schema"

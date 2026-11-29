@@ -1,4 +1,7 @@
 {
+  "scenario_id": null,
+  "scenario_version": null,
+  "script_steps": [],
   "call": {
     "id": "00000000-0000-4000-8000-000000000004",
     "shift_id": "00000000-0000-4000-8000-000000000003",
@@ -85,7 +88,7 @@
     "evidence_segment_ids": [
       "00000000-0000-4000-8000-000000000005"
     ],
-    "protocol_version": "demo-unvalidated-v1"
+    "protocol_version": "demo-data-entry-v1"
   },
   "decision": null
 }

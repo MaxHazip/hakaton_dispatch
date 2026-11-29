@@ -1,0 +1,12 @@
+{
+  "synthetic": true,
+  "source_url": "demo://interface-guide",
+  "title": "Учебная проверка интерфейса",
+  "version": "demo-v1",
+  "model_name": "fixture-only-v1",
+  "dimensions": 3,
+  "chunks": [
+    {"position": 0, "section": "Карточка", "content": "Учебная карточка сохраняется после ручного подтверждения.", "embedding": [1, 0, 0]},
+    {"position": 1, "section": "Смена", "content": "В учебном интерфейсе смену можно открыть и закрыть.", "embedding": [0, 1, 0]}
+  ]
+}

@@ -1,0 +1,247 @@
+{
+  "model": "Systran/faster-whisper-small",
+  "device": "cuda",
+  "compute_type": "int8_float16",
+  "faster_whisper": "1.2.1",
+  "ctranslate2": "4.9.1",
+  "model_load_ms": 1889.0,
+  "reference_turns": 8,
+  "resources": {
+    "initial_rss_mib": 33.3,
+    "peak_rss_mib": 739.0,
+    "initial_gpu_memory_mib": 497,
+    "peak_gpu_memory_mib": 1028,
+    "peak_gpu_utilization_pct": 98,
+    "average_process_cpu_pct": 19.6
+  },
+  "runs": [
+    {
+      "first_segment_ms": 6862.4,
+      "reference_turns_with_text": 8,
+      "unmatched_segments": 0,
+      "median_final_delay_ms": 1064.4,
+      "max_final_delay_ms": 2450.4,
+      "word_error_rate": {
+        "dispatcher": 0.0,
+        "caller": 0.2727
+      },
+      "segments": [
+        {
+          "segment": {
+            "id": "b0223941-bf53-5149-a315-01b0c27865c8",
+            "speaker": "dispatcher",
+            "text": "Скорая помощь. Расскажите, что произошло?",
+            "start_ms": 460,
+            "end_ms": 4340,
+            "confidence": null
+          },
+          "received_ms": 6862.4
+        },
+        {
+          "segment": {
+            "id": "148e3458-a2bc-5d18-825e-cf7de894f1ba",
+            "speaker": "caller",
+            "text": "У моего отца кружится голова.",
+            "start_ms": 4980,
+            "end_ms": 7620,
+            "confidence": null
+          },
+          "received_ms": 12040.1
+        },
+        {
+          "segment": {
+            "id": "45f7e535-dde4-594e-93b1-7829fe1a683d",
+            "speaker": "caller",
+            "text": "Началось около 10 минут назад.",
+            "start_ms": 7620,
+            "end_ms": 10600,
+            "confidence": null
+          },
+          "received_ms": 12040.1
+        },
+        {
+          "segment": {
+            "id": "487a0169-dfa9-50d6-9f3c-662d661ef968",
+            "speaker": "dispatcher",
+            "text": "Сколько ему лет?",
+            "start_ms": 11620,
+            "end_ms": 13060,
+            "confidence": null
+          },
+          "received_ms": 14333.6
+        },
+        {
+          "segment": {
+            "id": "c4fbee17-f875-5e15-aa40-249f15002089",
+            "speaker": "caller",
+            "text": "67 лет",
+            "start_ms": 13860,
+            "end_ms": 15580,
+            "confidence": null
+          },
+          "received_ms": 16850.2
+        },
+        {
+          "segment": {
+            "id": "aa5c30fa-0c14-5994-8e75-79ec86cf86bc",
+            "speaker": "dispatcher",
+            "text": "Давление измеряли?",
+            "start_ms": 16400,
+            "end_ms": 18300,
+            "confidence": null
+          },
+          "received_ms": 19444.3
+        },
+        {
+          "segment": {
+            "id": "f2f41ee6-171e-5667-ac8e-c8f1de760c75",
+            "speaker": "caller",
+            "text": "Да, 150 на 90.",
+            "start_ms": 18920,
+            "end_ms": 21920,
+            "confidence": null
+          },
+          "received_ms": 23460.1
+        },
+        {
+          "segment": {
+            "id": "9104b710-adbf-5529-847a-e00db5c727db",
+            "speaker": "dispatcher",
+            "text": "Он терял сознание.",
+            "start_ms": 22660,
+            "end_ms": 24540,
+            "confidence": null
+          },
+          "received_ms": 25831.7
+        },
+        {
+          "segment": {
+            "id": "c50f1fca-10f8-5651-9395-036fefe86a48",
+            "speaker": "caller",
+            "text": "Нет, сознание не терял.",
+            "start_ms": 25180,
+            "end_ms": 27680,
+            "confidence": null
+          },
+          "received_ms": 28896.2
+        }
+      ]
+    },
+    {
+      "first_segment_ms": 5556.6,
+      "reference_turns_with_text": 8,
+      "unmatched_segments": 0,
+      "median_final_delay_ms": 1130.8,
+      "max_final_delay_ms": 1341.1,
+      "word_error_rate": {
+        "dispatcher": 0.0,
+        "caller": 0.2727
+      },
+      "segments": [
+        {
+          "segment": {
+            "id": "e762834c-1893-576c-b916-fa24159dfb7c",
+            "speaker": "dispatcher",
+            "text": "Скорая помощь. Расскажите, что произошло?",
+            "start_ms": 460,
+            "end_ms": 4340,
+            "confidence": null
+          },
+          "received_ms": 5556.6
+        },
+        {
+          "segment": {
+            "id": "480dd07a-4417-5291-8abd-aa228049ed37",
+            "speaker": "caller",
+            "text": "У моего отца кружится голова.",
+            "start_ms": 4980,
+            "end_ms": 7620,
+            "confidence": null
+          },
+          "received_ms": 12188.7
+        },
+        {
+          "segment": {
+            "id": "305bcff1-b220-5716-b10c-2f1c1bc7deea",
+            "speaker": "caller",
+            "text": "Началось около 10 минут назад.",
+            "start_ms": 7620,
+            "end_ms": 10600,
+            "confidence": null
+          },
+          "received_ms": 12188.7
+        },
+        {
+          "segment": {
+            "id": "c8d6d105-5ef4-5e79-bc63-e2cdd197fc9f",
+            "speaker": "dispatcher",
+            "text": "Сколько ему лет?",
+            "start_ms": 11620,
+            "end_ms": 13060,
+            "confidence": null
+          },
+          "received_ms": 14391.9
+        },
+        {
+          "segment": {
+            "id": "71e86926-8682-5dee-aed1-996098e39ca4",
+            "speaker": "caller",
+            "text": "67 лет",
+            "start_ms": 13860,
+            "end_ms": 15580,
+            "confidence": null
+          },
+          "received_ms": 16935.1
+        },
+        {
+          "segment": {
+            "id": "fb7dae02-27c9-5d40-86d7-ad9af7883d47",
+            "speaker": "dispatcher",
+            "text": "Давление измеряли?",
+            "start_ms": 16400,
+            "end_ms": 18300,
+            "confidence": null
+          },
+          "received_ms": 19373.5
+        },
+        {
+          "segment": {
+            "id": "01c453c9-3b75-54e7-b6da-0614bcb8b67d",
+            "speaker": "caller",
+            "text": "Да, 150 на 90.",
+            "start_ms": 18920,
+            "end_ms": 21920,
+            "confidence": null
+          },
+          "received_ms": 23431.5
+        },
+        {
+          "segment": {
+            "id": "e7cad05c-4e81-5c82-83ea-536ff6a49fd7",
+            "speaker": "dispatcher",
+            "text": "Он терял сознание.",
+            "start_ms": 22660,
+            "end_ms": 24540,
+            "confidence": null
+          },
+          "received_ms": 25978.1
+        },
+        {
+          "segment": {
+            "id": "8bda73a0-7287-5ecc-a7f2-89437ed5c5c7",
+            "speaker": "caller",
+            "text": "Нет, сознание не терял.",
+            "start_ms": 25180,
+            "end_ms": 27680,
+            "confidence": null
+          },
+          "received_ms": 28954.6
+        }
+      ]
+    }
+  ],
+  "model_revision": "536b0662742c02347bc0e980a01041f333bce120",
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB)",
+  "gpu_driver": "596.21",
+  "python": "3.12.15"
+}

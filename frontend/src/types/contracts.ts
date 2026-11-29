@@ -109,6 +109,20 @@ export interface Question {
   status: "unanswered" | "answered" | "needs_review";
 }
 
+export interface ScriptStep {
+  id: string;
+  order: number;
+  kind: "question" | "action";
+  text: string;
+  status: "pending" | "completed" | "skipped";
+}
+
+export interface ScenarioScript {
+  scenario_id: string | null;
+  scenario_version: string | null;
+  script_steps: Array<ScriptStep>;
+}
+
 export interface TriageSuggestion {
   status: "pending" | "ready" | "insufficient_data" | "unavailable";
   priority: "green" | "yellow" | "red" | null;
@@ -132,6 +146,10 @@ export interface TriageEdit {
   reason: string;
 }
 
+export interface AnalysisRetry {
+  expected_revision: number;
+}
+
 export interface CallSummary {
   id: string;
   shift_id: string;
@@ -144,6 +162,9 @@ export interface CallSummary {
 }
 
 export interface CallDetail {
+  scenario_id: string | null;
+  scenario_version: string | null;
+  script_steps: Array<ScriptStep>;
   call: CallSummary;
   revision: number;
   transcript_revision: number;
@@ -318,6 +339,9 @@ export interface TriageInput {
 }
 
 export interface TriageOutput {
+  scenario_id: string | null;
+  scenario_version: string | null;
+  script_steps: Array<ScriptStep>;
   call_id: string;
   based_on_transcript_revision: number;
   based_on_input_revision: number;
@@ -387,6 +411,14 @@ export interface WSCallSnapshot {
   data: CallDetail;
 }
 
+export interface WSTranscriptPartial {
+  type: "transcript.partial";
+  call_id: string;
+  speaker: "caller" | "dispatcher";
+  start_ms: number | null;
+  text: string;
+}
+
 export interface WSStress {
   type: "stress.updated";
   data: PersonalStress;
@@ -401,7 +433,7 @@ export type CallClientFrame = WSAuth | WSAudio | WSAudioEnd | WSPing;
 
 export type ReadClientFrame = WSAuth | WSPing;
 
-export type CallServerFrame = WSAuthed | WSError | WSPong | WSCallReady | WSAck | WSCallSnapshot;
+export type CallServerFrame = WSAuthed | WSError | WSPong | WSCallReady | WSAck | WSCallSnapshot | WSTranscriptPartial;
 
 export type MeServerFrame = WSAuthed | WSError | WSPong | WSStress;
 

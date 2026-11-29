@@ -1,0 +1,505 @@
+{
+  "protocol_version": "demo-data-entry-v1",
+  "review_status": "draft",
+  "cases": [
+    {
+      "id": "first_call",
+      "split": "demo",
+      "scenario_id": "dizziness",
+      "source": "Синтетический учебный вызов first-call.md",
+      "input": {
+        "call_id": "00000000-0000-4000-8201-000000000000",
+        "transcript_revision": 8,
+        "input_revision": 8,
+        "transcript": [
+          {
+            "id": "00000000-0000-4000-8201-000000000001",
+            "speaker": "dispatcher",
+            "start_ms": 500,
+            "end_ms": 4412,
+            "text": "Скорая помощь. Расскажите, что произошло."
+          },
+          {
+            "id": "00000000-0000-4000-8201-000000000002",
+            "speaker": "caller",
+            "start_ms": 5062,
+            "end_ms": 11017,
+            "text": "У моего отца кружится голова. Началось около десяти минут назад."
+          },
+          {
+            "id": "00000000-0000-4000-8201-000000000003",
+            "speaker": "dispatcher",
+            "start_ms": 11667,
+            "end_ms": 13275,
+            "text": "Сколько ему лет?"
+          },
+          {
+            "id": "00000000-0000-4000-8201-000000000004",
+            "speaker": "caller",
+            "start_ms": 13925,
+            "end_ms": 15828,
+            "text": "Шестьдесят семь лет."
+          },
+          {
+            "id": "00000000-0000-4000-8201-000000000005",
+            "speaker": "dispatcher",
+            "start_ms": 16478,
+            "end_ms": 18374,
+            "text": "Давление измеряли?"
+          },
+          {
+            "id": "00000000-0000-4000-8201-000000000006",
+            "speaker": "caller",
+            "start_ms": 19024,
+            "end_ms": 22091,
+            "text": "Да. Сто пятьдесят на девяносто."
+          },
+          {
+            "id": "00000000-0000-4000-8201-000000000007",
+            "speaker": "dispatcher",
+            "start_ms": 22741,
+            "end_ms": 24637,
+            "text": "Он терял сознание?"
+          },
+          {
+            "id": "00000000-0000-4000-8201-000000000008",
+            "speaker": "caller",
+            "start_ms": 25287,
+            "end_ms": 27960,
+            "text": "Нет, сознание не терял."
+          }
+        ],
+        "manual_facts": [],
+        "protocol_version": "demo-data-entry-v1"
+      },
+      "expected_facts": [
+        {
+          "code": "dizziness",
+          "status": "known",
+          "value": true,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8201-000000000002"
+          ]
+        },
+        {
+          "code": "onset_minutes",
+          "status": "known",
+          "value": 10,
+          "unit": "minutes",
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8201-000000000002"
+          ]
+        },
+        {
+          "code": "age",
+          "status": "known",
+          "value": 67,
+          "unit": "years",
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8201-000000000004"
+          ]
+        },
+        {
+          "code": "blood_pressure",
+          "status": "known",
+          "value": {
+            "systolic": 150,
+            "diastolic": 90
+          },
+          "unit": "mmHg",
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8201-000000000006"
+          ]
+        },
+        {
+          "code": "loss_of_consciousness",
+          "status": "known",
+          "value": false,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8201-000000000008"
+          ]
+        }
+      ],
+      "expected_question_ids": [
+        "q_dizziness_onset",
+        "q_dizziness_consciousness",
+        "q_dizziness_age",
+        "q_dizziness_pressure"
+      ],
+      "candidate_training_priority": "yellow",
+      "publishable_priority_before_review": null
+    },
+    {
+      "id": "chest_pain_negation",
+      "split": "holdout",
+      "scenario_id": "chest_pain",
+      "source": "Вымышленная транскрипция для проверки",
+      "input": {
+        "call_id": "00000000-0000-4000-8202-000000000000",
+        "transcript_revision": 3,
+        "input_revision": 3,
+        "transcript": [
+          {
+            "id": "00000000-0000-4000-8202-000000000001",
+            "speaker": "caller",
+            "start_ms": 0,
+            "end_ms": 3100,
+            "text": "Боль в груди появилась минут двадцать назад."
+          },
+          {
+            "id": "00000000-0000-4000-8202-000000000002",
+            "speaker": "dispatcher",
+            "start_ms": 3300,
+            "end_ms": 4500,
+            "text": "Есть ли одышка?"
+          },
+          {
+            "id": "00000000-0000-4000-8202-000000000003",
+            "speaker": "caller",
+            "start_ms": 4700,
+            "end_ms": 6900,
+            "text": "Одышки нет. Возраст точно не знаю."
+          }
+        ],
+        "manual_facts": [],
+        "protocol_version": "demo-data-entry-v1"
+      },
+      "expected_facts": [
+        {
+          "code": "chest_pain",
+          "status": "known",
+          "value": true,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8202-000000000001"
+          ]
+        },
+        {
+          "code": "onset_minutes",
+          "status": "known",
+          "value": 20,
+          "unit": "minutes",
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8202-000000000001"
+          ]
+        },
+        {
+          "code": "shortness_of_breath",
+          "status": "known",
+          "value": false,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8202-000000000003"
+          ]
+        },
+        {
+          "code": "age",
+          "status": "unknown",
+          "value": null,
+          "unit": "years",
+          "source": "ai",
+          "evidence_segment_ids": []
+        }
+      ],
+      "expected_question_ids": [
+        "q_chest_pain_onset",
+        "q_chest_pain_breathing",
+        "q_chest_pain_age"
+      ],
+      "candidate_training_priority": "yellow",
+      "publishable_priority_before_review": null
+    },
+    {
+      "id": "no_matching_scenario",
+      "split": "holdout",
+      "scenario_id": null,
+      "source": "Вымышленная транскрипция для проверки",
+      "input": {
+        "call_id": "00000000-0000-4000-8203-000000000000",
+        "transcript_revision": 3,
+        "input_revision": 3,
+        "transcript": [
+          {
+            "id": "00000000-0000-4000-8203-000000000001",
+            "speaker": "caller",
+            "start_ms": 0,
+            "end_ms": 2000,
+            "text": "Здравствуйте, мне нужна помощь."
+          },
+          {
+            "id": "00000000-0000-4000-8203-000000000002",
+            "speaker": "dispatcher",
+            "start_ms": 2300,
+            "end_ms": 3500,
+            "text": "Что произошло?"
+          },
+          {
+            "id": "00000000-0000-4000-8203-000000000003",
+            "speaker": "caller",
+            "start_ms": 3800,
+            "end_ms": 5200,
+            "text": "Пока не могу объяснить."
+          }
+        ],
+        "manual_facts": [],
+        "protocol_version": "demo-data-entry-v1"
+      },
+      "expected_facts": [],
+      "expected_question_ids": [],
+      "candidate_training_priority": null,
+      "publishable_priority_before_review": null
+    },
+    {
+      "id": "calibration_dizziness",
+      "split": "calibration",
+      "scenario_id": "dizziness",
+      "source": "Вымышленная транскрипция для проверки",
+      "input": {
+        "call_id": "00000000-0000-4000-8204-000000000000",
+        "transcript_revision": 1,
+        "input_revision": 1,
+        "transcript": [
+          {
+            "id": "00000000-0000-4000-8204-000000000001",
+            "speaker": "caller",
+            "start_ms": 0,
+            "end_ms": 5200,
+            "text": "Мне 44 года, голова кружится последние 5 минут. Сознание я не терял."
+          }
+        ],
+        "manual_facts": [],
+        "protocol_version": "demo-data-entry-v1"
+      },
+      "expected_facts": [
+        {
+          "code": "dizziness",
+          "status": "known",
+          "value": true,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8204-000000000001"
+          ]
+        },
+        {
+          "code": "onset_minutes",
+          "status": "known",
+          "value": 5,
+          "unit": "minutes",
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8204-000000000001"
+          ]
+        },
+        {
+          "code": "age",
+          "status": "known",
+          "value": 44,
+          "unit": "years",
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8204-000000000001"
+          ]
+        },
+        {
+          "code": "loss_of_consciousness",
+          "status": "known",
+          "value": false,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8204-000000000001"
+          ]
+        }
+      ],
+      "expected_question_ids": [
+        "q_dizziness_onset",
+        "q_dizziness_consciousness",
+        "q_dizziness_age",
+        "q_dizziness_pressure"
+      ],
+      "candidate_training_priority": "yellow",
+      "publishable_priority_before_review": null
+    },
+    {
+      "id": "calibration_broken_device",
+      "split": "calibration",
+      "scenario_id": null,
+      "source": "Вымышленная транскрипция для проверки",
+      "input": {
+        "call_id": "00000000-0000-4000-8205-000000000000",
+        "transcript_revision": 1,
+        "input_revision": 1,
+        "transcript": [
+          {
+            "id": "00000000-0000-4000-8205-000000000001",
+            "speaker": "caller",
+            "start_ms": 0,
+            "end_ms": 5200,
+            "text": "Здравствуйте, у меня сломался тонометр. Можно где-то проверить сам прибор?"
+          }
+        ],
+        "manual_facts": [],
+        "protocol_version": "demo-data-entry-v1"
+      },
+      "expected_facts": [],
+      "expected_question_ids": [],
+      "candidate_training_priority": null,
+      "publishable_priority_before_review": null
+    },
+    {
+      "id": "holdout_chest_and_breath",
+      "split": "holdout",
+      "scenario_id": "chest_pain",
+      "source": "Вымышленная транскрипция для проверки",
+      "input": {
+        "call_id": "00000000-0000-4000-8206-000000000000",
+        "transcript_revision": 1,
+        "input_revision": 1,
+        "transcript": [
+          {
+            "id": "00000000-0000-4000-8206-000000000001",
+            "speaker": "caller",
+            "start_ms": 0,
+            "end_ms": 5200,
+            "text": "Боль в груди началась около 15 минут назад. Мне 52 года, ещё тяжело дышать."
+          }
+        ],
+        "manual_facts": [],
+        "protocol_version": "demo-data-entry-v1"
+      },
+      "expected_facts": [
+        {
+          "code": "chest_pain",
+          "status": "known",
+          "value": true,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8206-000000000001"
+          ]
+        },
+        {
+          "code": "onset_minutes",
+          "status": "known",
+          "value": 15,
+          "unit": "minutes",
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8206-000000000001"
+          ]
+        },
+        {
+          "code": "age",
+          "status": "known",
+          "value": 52,
+          "unit": "years",
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8206-000000000001"
+          ]
+        },
+        {
+          "code": "shortness_of_breath",
+          "status": "known",
+          "value": true,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8206-000000000001"
+          ]
+        }
+      ],
+      "expected_question_ids": [
+        "q_chest_pain_onset",
+        "q_chest_pain_breathing",
+        "q_chest_pain_age"
+      ],
+      "candidate_training_priority": "yellow",
+      "publishable_priority_before_review": null
+    },
+    {
+      "id": "holdout_both_denied",
+      "split": "holdout",
+      "scenario_id": null,
+      "source": "Вымышленная транскрипция для проверки",
+      "input": {
+        "call_id": "00000000-0000-4000-8207-000000000000",
+        "transcript_revision": 1,
+        "input_revision": 1,
+        "transcript": [
+          {
+            "id": "00000000-0000-4000-8207-000000000001",
+            "speaker": "caller",
+            "start_ms": 0,
+            "end_ms": 5200,
+            "text": "Боли в груди нет, голова не кружится. Позвонил уточнить порядок записи."
+          }
+        ],
+        "manual_facts": [],
+        "protocol_version": "demo-data-entry-v1"
+      },
+      "expected_facts": [
+        {
+          "code": "chest_pain",
+          "status": "known",
+          "value": false,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8207-000000000001"
+          ]
+        },
+        {
+          "code": "dizziness",
+          "status": "known",
+          "value": false,
+          "unit": null,
+          "source": "ai",
+          "evidence_segment_ids": [
+            "00000000-0000-4000-8207-000000000001"
+          ]
+        }
+      ],
+      "expected_question_ids": [],
+      "candidate_training_priority": null,
+      "publishable_priority_before_review": null
+    },
+    {
+      "id": "holdout_unintelligible",
+      "split": "holdout",
+      "scenario_id": null,
+      "source": "Вымышленная транскрипция для проверки",
+      "input": {
+        "call_id": "00000000-0000-4000-8208-000000000000",
+        "transcript_revision": 1,
+        "input_revision": 1,
+        "transcript": [
+          {
+            "id": "00000000-0000-4000-8208-000000000001",
+            "speaker": "caller",
+            "start_ms": 0,
+            "end_ms": 5200,
+            "text": "Алло, [неразборчиво]."
+          }
+        ],
+        "manual_facts": [],
+        "protocol_version": "demo-data-entry-v1"
+      },
+      "expected_facts": [],
+      "expected_question_ids": [],
+      "candidate_training_priority": null,
+      "publishable_priority_before_review": null
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="32" viewBox="0 0 40 32">
+  <defs>
+    <pattern
+      id="heart-tiles"
+      width="14.142"
+      height="14.142"
+      patternUnits="userSpaceOnUse"
+      patternTransform="matrix(.707107 .707107 -.707107 .707107 0 11)"
+    >
+      <rect x=".43" y=".43" width="6.211" height="6.211" fill="#126783" />
+      <rect x="7.501" y=".43" width="6.211" height="6.211" fill="#207994" />
+      <rect x=".43" y="7.501" width="6.211" height="6.211" fill="#287e98" />
+      <rect x="7.501" y="7.501" width="6.211" height="6.211" fill="#176c88" />
+    </pattern>
+  </defs>
+  <path fill="url(#heart-tiles)" d="M0 11 10 1h5l5 5 5-5h5l10 10-20 20Z" />
+</svg>

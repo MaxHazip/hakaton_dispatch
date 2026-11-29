@@ -1,7 +1,10 @@
 .env
 __pycache__/
 .pytest_cache/
+/.pytest-temp-*/
 .venv/
 node_modules/
 dist/
 *.tsbuildinfo
+.models/
+/data/clinical/

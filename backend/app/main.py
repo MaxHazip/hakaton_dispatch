@@ -70,6 +70,8 @@ async def lifespan(app: FastAPI):
                     compute_type=settings.ASR_COMPUTE_TYPE,
                     beam_size=settings.ASR_BEAM_SIZE,
                     hotwords=settings.ASR_HOTWORDS,
+                    window_ms=settings.ASR_WINDOW_MS,
+                    end_silence_ms=settings.ASR_END_SILENCE_MS,
                 )
 
                 try:

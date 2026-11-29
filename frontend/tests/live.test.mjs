@@ -39,7 +39,7 @@ function fixture(t, failSecond = false) {
     createMediaStreamSource() { return { connect() {}, disconnect() {} } }
   })
   mock('AudioWorkletNode', class {
-    constructor() { worklets.push(this) }
+    constructor(_context, _name, options) { this.options = options; worklets.push(this) }
     port = { postMessage: () => {} }
     connect() {}
     disconnect() {}
@@ -64,6 +64,8 @@ test('two independent channels and end only after both are stopped and acknowled
   const metrics = []
   options.onMetrics = sample => metrics.push(sample)
   const capture = await startLiveCapture(options)
+  assert.equal(worklets[0].options.channelCount, 1)
+  assert.equal(worklets[1].options.channelCountMode, 'explicit')
   const socket = sockets[0]
   socket.onopen()
   socket.receive({ type: 'call.ready', next_seq: { caller: 0, dispatcher: 0 } })
@@ -92,6 +94,8 @@ test('two independent channels and end only after both are stopped and acknowled
   assert.equal(metrics.at(-1).chunks, 3)
   assert.equal(metrics.at(-1).pending, 0)
   assert.equal(metrics.at(-1).queuePeak, 3)
+  assert.equal(metrics.at(-1).levels.caller.zeroPct, 100)
+  assert.equal(metrics.at(-1).levels.dispatcher.rmsDbfs, -120)
 })
 
 test('same device rejected without requesting audio', async t => {

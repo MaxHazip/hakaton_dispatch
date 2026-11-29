@@ -17,17 +17,19 @@ from backend.app.schemas.models import WSTranscriptPartial
 from backend.app.schemas.models import AudioChunk, Speaker, SpeechBatch, TranscriptSegment
 logger = logging.getLogger(__name__)
 _FRAME_MS = 20
-_END_SILENCE_MS = 450
+DEFAULT_END_SILENCE_MS = 650
 _LEADING_AUDIO_BYTES = 160 * BYTES_PER_MS
 _TRAILING_AUDIO_MS = 160
-_MAX_WINDOW_MS = 6000
+DEFAULT_WINDOW_MS = 8000
 _PARTIAL_MIN_MS = 1000
 _PARTIAL_INTERVAL_MS = 750
 
 
-# This standalone end credit recurs in Russian Whisper output during pauses.
+# Standalone subtitle credits can recur in Whisper output during pauses.
 _SUBTITLE_CREDIT = re.compile(
-    r"редактор\s+субтитров\s*[:–-]?\s*н\.?\s*закомолдина[.!]?", re.IGNORECASE
+    r"(?:редактор|корректор)\s+субтитров\s*[:–—-]?\s*"
+    r"(?:[а-яё]\.\s*){1,2}[а-яё][а-яё-]{1,40}[.!]?",
+    re.IGNORECASE,
 )
 
 
@@ -36,6 +38,45 @@ def _is_voiced(pcm: bytes) -> bool:
     if sys.byteorder == "big":
         samples.byteswap()
     return sum(sample * sample for sample in samples) >= len(samples) * VOICE_RMS**2
+
+
+def audio_levels(audio) -> tuple[float, float, float]:
+    """RMS, peak (dBFS) and clipped sample percentage for normalized PCM."""
+    import numpy as np
+
+    rms = float(np.sqrt(np.mean(audio * audio)))
+    peak = float(np.max(np.abs(audio)))
+    clipped_pct = float(np.mean(np.abs(audio) >= 32760 / 32768)) * 100
+    return (
+        20 * float(np.log10(max(rms, 1e-6))),
+        20 * float(np.log10(max(peak, 1e-6))),
+        clipped_pct,
+    )
+
+
+def decoder_options(beam_size: int, hotwords: str | None) -> dict:
+    options = {
+        "language": "ru",
+        "task": "transcribe",
+        "beam_size": beam_size,
+        "best_of": 1,
+        "temperature": 0.0,
+        "condition_on_previous_text": False,
+        "repetition_penalty": 1.15,
+        "vad_filter": True,
+        "vad_parameters": {
+            "threshold": 0.5,
+            "min_speech_duration_ms": 100,
+            "min_silence_duration_ms": 300,
+            "speech_pad_ms": 160,
+        },
+        "no_speech_threshold": 0.6,
+        "log_prob_threshold": -1.0,
+        "compression_ratio_threshold": 2.4,
+    }
+    if hotwords:
+        options["hotwords"] = hotwords
+    return options
 
 
 @dataclass(frozen=True)
@@ -59,6 +100,8 @@ class _Channel:
     acoustics: DispatcherAcoustics | None = None
     partial_start_ms: int = -1
     partial_end_ms: int = -1
+    window_ms: int = DEFAULT_WINDOW_MS
+    end_silence_ms: int = DEFAULT_END_SILENCE_MS
     def append(self, pcm: bytes, start_ms: int) -> list[_Window]:
         windows = []
         if start_ms > self.end_ms:
@@ -71,7 +114,7 @@ class _Channel:
             frame_start = start_ms + offset // BYTES_PER_MS
             frame_ms = _FRAME_MS
             if self.pcm:
-                frame_ms = min(frame_ms, self.start_ms + _MAX_WINDOW_MS - frame_start)
+                frame_ms = min(frame_ms, self.start_ms + self.window_ms - frame_start)
             frame = pcm[offset : offset + frame_ms * BYTES_PER_MS]
             offset += len(frame)
             frame_end = frame_start + len(frame) // BYTES_PER_MS
@@ -88,7 +131,7 @@ class _Channel:
             self.pcm.extend(frame)
             silence_ms = frame_end - self.last_voice_ms
             window_ms = frame_end - self.start_ms
-            if silence_ms >= _END_SILENCE_MS or window_ms >= _MAX_WINDOW_MS:
+            if silence_ms >= self.end_silence_ms or window_ms >= self.window_ms:
                 windows.append(self.finish())
 
         self.end_ms = start_ms + len(pcm) // BYTES_PER_MS
@@ -104,12 +147,20 @@ class _Channel:
 class FasterWhisperSpeech:
     """Share a loaded model across calls served by this adapter instance."""
 
-    def __init__(self, model: str, *, device: str, compute_type: str, beam_size: int = 5, hotwords: str | None = None):
+    def __init__(
+        self, model: str, *, device: str, compute_type: str,
+        beam_size: int = 5, hotwords: str | None = None,
+        window_ms: int = DEFAULT_WINDOW_MS, end_silence_ms: int = DEFAULT_END_SILENCE_MS,
+    ):
+        if not 1000 <= window_ms <= 10000 or not 300 <= end_silence_ms <= 1500:
+            raise ValueError("Invalid speech window or end silence")
         self._model_name_or_path = model
         self._device = device
         self._compute_type = compute_type
         self._beam_size = beam_size
         self._hotwords = hotwords
+        self._window_ms = window_ms
+        self._end_silence_ms = end_silence_ms
         self._model = None
         self._model_lock = Lock()
         self._operations = asyncio.Lock()
@@ -160,7 +211,11 @@ class FasterWhisperSpeech:
             if call_id in self._calls:
                 raise ValueError("Speech call is already open")
             await self.warmup()
-            self._calls[call_id] = {"caller": _Channel(), "dispatcher": _Channel(acoustics=DispatcherAcoustics())}
+            self._calls[call_id] = {
+                "caller": _Channel(window_ms=self._window_ms, end_silence_ms=self._end_silence_ms),
+                "dispatcher": _Channel(window_ms=self._window_ms, end_silence_ms=self._end_silence_ms,
+                                       acoustics=DispatcherAcoustics()),
+            }
 
 
     async def push(self, chunk: AudioChunk) -> list[SpeechBatch]:
@@ -328,36 +383,13 @@ class FasterWhisperSpeech:
                 import numpy as np
 
                 audio = np.frombuffer(window.pcm, dtype="<i2").astype(np.float32) / 32768
-                options = {"hotwords": self._hotwords} if self._hotwords else {}
                 recognized, _ = self._model.transcribe(
-                    audio,
-                    language="ru",
-                    task="transcribe",
-
-                    beam_size=self._beam_size,
-                    best_of=1,
-                    temperature=0.0,
-
-                    condition_on_previous_text=False,
-
-                    repetition_penalty=1.15,
-
-                    vad_filter=True,
-                    vad_parameters={
-                        "threshold": 0.5,
-                        "min_speech_duration_ms": 100,
-                        "min_silence_duration_ms": 300,
-                        "speech_pad_ms": 160,
-                    },
-
-                    no_speech_threshold=0.6,
-                    log_prob_threshold=-1.0,
-                    compression_ratio_threshold=2.4,
-                    **options,
+                    audio, **decoder_options(self._beam_size, self._hotwords)
                 )
                 segments = []
                 next_start = window.start_ms
                 window_end = window.end_ms
+                dropped = 0
                 for result in recognized:
                     # At temperature 0 Whisper does not retry a suspect decode.
                     # Preserve confidently spoken repetitions, even if their text compresses well.
@@ -365,6 +397,7 @@ class FasterWhisperSpeech:
                         getattr(result, "compression_ratio", 0.0) > 2.4
                         or getattr(result, "no_speech_prob", 0.0) > 0.6
                     ):
+                        dropped += 1
                         continue
                     start_ms = max(next_start, window.start_ms + round(result.start * 1000))
                     end_ms = min(window_end, window.start_ms + round(result.end * 1000))
@@ -373,8 +406,12 @@ class FasterWhisperSpeech:
                         getattr(result, "no_speech_prob", 0.0) > 0.6
                         or getattr(result, "avg_logprob", 0.0) < -1.0
                     ):
+                        dropped += 1
                         continue
-                    if text and start_ms < end_ms and not _SUBTITLE_CREDIT.fullmatch(text):
+                    if _SUBTITLE_CREDIT.fullmatch(text):
+                        dropped += 1
+                        continue
+                    if text and start_ms < end_ms:
                         segments.append(
                             TranscriptSegment(
                                 id=uuid5(call_id, f"{speaker}:{start_ms}:{end_ms}"),
@@ -385,23 +422,16 @@ class FasterWhisperSpeech:
                             )
                         )
                         next_start = end_ms
-                        elapsed = time.perf_counter() - started
-
-                        audio_duration = (
-                            window.end_ms - window.start_ms
-                        ) / 1000
-
-                        logger.info(
-                            "ASR speaker=%s device=%s "
-                            "audio=%.2fs processing=%.3fs "
-                            "rtf=%.3f segments=%d",
-                            speaker,
-                            self._device,
-                            audio_duration,
-                            elapsed,
-                            elapsed / max(audio_duration, 0.001),
-                            len(segments),
-                        )
+                elapsed = time.perf_counter() - started
+                audio_duration = (window.end_ms - window.start_ms) / 1000
+                rms_dbfs, peak_dbfs, clipped_pct = audio_levels(audio)
+                logger.info(
+                    "ASR speaker=%s device=%s audio=%.2fs processing=%.3fs "
+                    "rtf=%.3f segments=%d dropped=%d rms_dbfs=%.1f peak_dbfs=%.1f clipped_pct=%.2f",
+                    speaker, self._device, audio_duration, elapsed,
+                    elapsed / max(audio_duration, 0.001), len(segments), dropped,
+                    rms_dbfs, peak_dbfs, clipped_pct,
+                )
                 return segments
             except Exception as exc:
                 raise AIUnavailable("Faster Whisper transcription failed") from exc

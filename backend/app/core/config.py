@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str = Field(min_length=32, repr=False)
     WS_ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     ASR_MODEL_PATH: Path | None = None
-    ASR_WINDOW_MS: int = Field(default=3000, ge=1000, le=10000)
+    ASR_WINDOW_MS: int = Field(default=8000, ge=1000, le=10000)
+    ASR_END_SILENCE_MS: int = Field(default=650, ge=300, le=1500)
     ASR_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=120)
     ASR_DEVICE: str = "cpu"
     ASR_COMPUTE_TYPE: str = "int8"

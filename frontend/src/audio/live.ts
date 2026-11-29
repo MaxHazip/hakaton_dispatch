@@ -24,6 +24,7 @@ interface AudioMetrics {
   ackMaxMs: number
   captureToAckMaxMs: number
   backpressure: number
+  levels: Partial<Record<Speaker, { rmsDbfs: number; peakDbfs: number; clippedPct: number; zeroPct: number }>>
 }
 type Options = BaseOptions & (
     | {
@@ -85,14 +86,42 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
   let beganAt: number | undefined
   let chunks = 0, audioMs = 0, queuePeak = 0, backpressure = 0
   let sentAt = 0, ackCount = 0, ackTotalMs = 0, ackMaxMs = 0, captureToAckMaxMs = 0
+  const emptyLevels = () => ({ samples: 0, energy: 0, peak: 0, clipped: 0, zeros: 0 })
+  const levels = { caller: emptyLevels(), dispatcher: emptyLevels() }
+  function measure(speaker: Speaker, pcm: ArrayBuffer) {
+    const state = levels[speaker]
+    const samples = new DataView(pcm)
+    for (let offset = 0; offset < samples.byteLength; offset += 2) {
+      const sample = samples.getInt16(offset, true)
+      state.samples++
+      state.energy += (sample / 32768) ** 2
+      state.peak = Math.max(state.peak, Math.abs(sample) / 32768)
+      if (Math.abs(sample) >= 32760) state.clipped++
+      if (sample === 0) state.zeros++
+    }
+  }
   function reportMetrics() {
     if (beganAt === undefined) return
+    const audioLevels: AudioMetrics['levels'] = {}
+    for (const speaker of speakers) {
+      const state = levels[speaker]
+      if (!state.samples) continue
+      const dbfs = (amplitude: number) => Math.round(20 * Math.log10(Math.max(amplitude, 0.000001)) * 10) / 10
+      audioLevels[speaker] = {
+        rmsDbfs: dbfs(Math.sqrt(state.energy / state.samples)),
+        peakDbfs: dbfs(state.peak),
+        clippedPct: Math.round(state.clipped / state.samples * 10000) / 100,
+        zeroPct: Math.round(state.zeros / state.samples * 10000) / 100,
+      }
+      levels[speaker] = emptyLevels()
+    }
     const metrics = {
       chunks, pending: pending.length, queuePeak, backpressure,
       pcmMsPerSecond: Math.round(audioMs * 1000 / Math.max(1, performance.now() - beganAt)),
       ackMeanMs: Math.round(ackTotalMs / Math.max(1, ackCount)),
       ackMaxMs: Math.round(ackMaxMs),
       captureToAckMaxMs: Math.round(captureToAckMaxMs),
+      levels: audioLevels,
     }
     console.debug('[audio-stream]', metrics)
     options.onMetrics?.(metrics)
@@ -149,6 +178,7 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     const counter = next[speaker]
     const capturedAt = performance.now()
     beganAt ??= capturedAt
+    measure(speaker, pcm)
     pending.push({ capturedAt, chunk: { call_id: options.callId, speaker, seq: counter.seq++, start_ms: counter.time,
       pcm_s16le_b64: base64(pcm) } })
     chunks++
@@ -252,7 +282,12 @@ export async function startLiveCapture(options: Options): Promise<LiveCapture> {
     mute.gain.value = 0
     mute.connect(context.destination)
     for (const [index, speaker] of speakers.entries()) {
-      const worklet = new AudioWorkletNode(context, 'live-pcm')
+      // Explicit mono downmix also handles a stereo WebRTC track.
+      const worklet = new AudioWorkletNode(context, 'live-pcm', {
+        channelCount: 1,
+        channelCountMode: 'explicit',
+        channelInterpretation: 'speakers',
+      })
       const source = context.createMediaStreamSource(microphones[index])
       worklet.connect(mute)
       channels.push({ speaker, source, worklet })

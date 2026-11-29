@@ -151,7 +151,7 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(await self.speech.preview(self.call_id, "caller"))
         self.assertTrue((await self.speech.preview(self.call_id, "caller")).text)
 
-        await self.speech.push(chunk(self.call_id, "caller", 7, 1750, 500))
+        await self.speech.push(chunk(self.call_id, "caller", 7, 1750, 700))
         cleared = await self.speech.preview(self.call_id, "caller", allow_inference=False)
         self.assertEqual((cleared.start_ms, cleared.text), (0, ""))
         self.assertIsNone(await self.speech.preview(self.call_id, "dispatcher"))
@@ -178,8 +178,10 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
         class CreditModel(KnownSpeechModel):
             def transcribe(self, audio, **kwargs):
                 return iter([
-                    SimpleNamespace(start=0, end=.4, text="Редактор субтитров Н.Закомолдина"),
-                    SimpleNamespace(start=.4, end=1, text="Алло, возраст 23."),
+                    SimpleNamespace(start=0, end=.2, text="Редактор субтитров Н.Закомолдина"),
+                    SimpleNamespace(start=.2, end=.4, text="Редактор субтитров И.Бойкова"),
+                    SimpleNamespace(start=.4, end=.6, text="Корректор субтитров А. Б. Иванова."),
+                    SimpleNamespace(start=.6, end=1, text="Алло, возраст 23."),
                 ]), None
 
         self.provider.WhisperModel = CreditModel
@@ -335,7 +337,7 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
 
             batches = await self.speech.push(frame)
 
-            if seq == 5:
+            if seq == 7:
                 self.assertEqual(len(batches), 1)
                 self.assertEqual(
                     len(batches[0].final_segments), 1
@@ -350,7 +352,7 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [(s.start_ms, s.end_ms) for s in segments],
             [
-                (0, 6000),
+                (0, 8000),
             ],
         )
 
@@ -363,8 +365,8 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [(s.start_ms, s.end_ms) for s in segments],
             [
-                (0, 6000),
-                (6000, 10000),
+                (0, 8000),
+                (8000, 10000),
             ],
         )
 
@@ -379,6 +381,18 @@ class SpeechPortTests(unittest.IsolatedAsyncioTestCase):
             await self.speech.flush(self.call_id),
             [],
         )
+
+    async def test_custom_window_is_used_by_the_stream(self):
+        self.speech = FasterWhisperSpeech("test-model", device="cpu", compute_type="int8",
+                                         window_ms=2500, end_silence_ms=400)
+        await self.speech.open(self.call_id)
+        self.addAsyncCleanup(self.speech.close, self.call_id)
+        self.assertEqual(await self.speech.push(chunk(self.call_id, "caller", 0, 0, 1000, voiced=True)), [])
+        self.assertEqual(await self.speech.push(chunk(self.call_id, "caller", 1, 1000, 1000, voiced=True)), [])
+        batch, = await self.speech.push(chunk(self.call_id, "caller", 2, 2000, 1000, voiced=True))
+        self.assertEqual((batch.final_segments[0].start_ms, batch.final_segments[0].end_ms), (0, 2500))
+        tail, = await self.speech.push(chunk(self.call_id, "caller", 3, 3000, 400))
+        self.assertEqual(tail.final_segments[0].start_ms, 2500)
 
     async def test_flush_preserves_roles_and_ids_when_the_same_call_is_replayed(self):
         dispatcher = chunk(self.call_id, "dispatcher", 0, 200, 400, voiced=True)

@@ -1,6 +1,7 @@
 """Local TriagePort implementation for the versioned training corpus."""
 
 import asyncio
+import re
 from collections.abc import Callable, Iterable, Sequence
 from math import fsum, isfinite
 from pathlib import Path
@@ -184,6 +185,7 @@ class LocalTriage:
     ]:
         evidence: dict[str, list[tuple[Value, UUID]]] = {}
         turns: list[TranscriptSegment] = []
+        caller_label_until = -1
         pressure_context_until = -1
 
         for turn in sorted(
@@ -195,6 +197,8 @@ class LocalTriage:
                 or turn.confidence >= MIN_ASR_CONFIDENCE
             )
 
+            follows_caller_label = turn.start_ms <= caller_label_until
+            caller_label_until = -1
             if turn.speaker == "dispatcher":
                 pressure_context_until = (
                     turn.end_ms + 15_000
@@ -208,9 +212,12 @@ class LocalTriage:
 
             turns.append(turn)
 
+            if re.search(r"\bдавление[?:.,!]?\s*$", turn.text, re.I):
+                caller_label_until = turn.end_ms + 15_000
+            bare_pair = re.fullmatch(r"\s*\d{2,3}\s*(?:на|/)\s*\d{2,3}[.!]?\s*", turn.text, re.I)
             grounded = ground_facts(
                 turn.text,
-                asked_pressure=turn.start_ms <= pressure_context_until,
+                asked_pressure=turn.start_ms <= pressure_context_until or (follows_caller_label and bare_pair is not None),
             )
 
             for code, values in grounded.items():

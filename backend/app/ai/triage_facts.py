@@ -82,6 +82,8 @@ def ground_facts(text: str, *, asked_pressure: bool = False) -> dict[str, list[V
         after = normalized[match.end():]
         if not _UNCERTAIN.search(before) and not re.search(r"\bне\s*$", before) and not re.match(r"\s*,\s*(?:возможно|не уверен\w*|не знаю|не помню)\b", after):
             grounded.setdefault("age", []).append(int(match[1]))
+    # Whisper can join an explicit symptom statement to the next field label.
+    normalized = re.sub(r"(\bболь в груди (?:есть|присутствует|нет))\s+(давление\s*\?)", r"\1. \2", normalized)
     statements = []
     for sentence in re.findall(r"[^.!?;\n]+\??", normalized):
         if sentence.endswith("?"):

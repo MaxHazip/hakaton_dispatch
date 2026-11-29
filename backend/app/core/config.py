@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field, field_validator
@@ -11,6 +12,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     SECRET_KEY: str = Field(min_length=32, repr=False)
     WS_ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    ASR_PROVIDER: Literal["whisper", "gigaam"] = "whisper"
+    ASR_GIGAAM_PORT: int = Field(default=8766, ge=1024, le=65535)
     ASR_MODEL_PATH: Path | None = None
     ASR_WINDOW_MS: int = Field(default=8000, ge=1000, le=10000)
     ASR_END_SILENCE_MS: int = Field(default=650, ge=300, le=1500)

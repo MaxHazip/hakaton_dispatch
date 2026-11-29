@@ -60,7 +60,19 @@ async def lifespan(app: FastAPI):
         if coordinator is not None:
             app.state.analysis_coordinator = coordinator
             recovery_task = asyncio.create_task(coordinator.recovery_loop())
-        if settings.ASR_MODEL_PATH is not None:
+        if settings.ASR_PROVIDER == "gigaam":
+            from backend.app.ai.gigaam_speech import GigaAMSpeech
+            speech = GigaAMSpeech(port=settings.ASR_GIGAAM_PORT,
+                timeout_seconds=settings.ASR_TIMEOUT_SECONDS,
+                window_ms=settings.ASR_WINDOW_MS, end_silence_ms=settings.ASR_END_SILENCE_MS)
+            try:
+                await speech.warmup()
+                app.state.speech_port_factory = lambda: speech
+                configured_speech = True
+                logger.info("GigaAM local ASR is ready")
+            except Exception as exc:
+                logger.warning("GigaAM unavailable (start scripts/gigaam_local.py): %s", type(exc).__name__)
+        elif settings.ASR_MODEL_PATH is not None:
             if not settings.ASR_MODEL_PATH.is_dir():
                 logger.warning("Local ASR model directory does not exist")
             else:

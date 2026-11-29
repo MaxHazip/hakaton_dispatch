@@ -13,7 +13,7 @@ from pydantic import Field, model_validator
 
 from backend.app.ai.ports import AIUnavailable
 from backend.app.ai.triage_facts import Value, ground_facts
-from backend.app.ai.triage_models import E5Encoder, LocalOllama, Observations
+from backend.app.ai.triage_models import E5Encoder, LocalOllama, Observations, literal_quote
 from backend.app.schemas.models import (
     AnalysisStatus, Code, DTO, Fact, FactValue, Priority, Question, Reason, TranscriptSegment,
     TriageInput, TriageOutput, TriageSuggestion,
@@ -90,8 +90,8 @@ def _combine_grounded(
         if observation.turn > len(turns):
             continue
         turn = turns[observation.turn - 1]
-        quote = observation.quote.strip()
-        if quote and quote in turn.text and any(
+        quote = literal_quote(turn.text, observation.quote)
+        if quote is not None and any(
             key == turn.id and _same_value(value, observation.value)
             for value, key in evidence.get(observation.code, [])
         ):

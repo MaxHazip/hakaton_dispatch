@@ -111,3 +111,38 @@ def test_extraction_messages_contain_balanced_examples_and_actual_input_last():
     assert any(ex.pressures for ex in examples)
     assert any(not ex.items for ex in examples)
     assert not any(item.code == "age" and item.value == 30 for ex in examples for item in ex.numbers)
+
+
+@pytest.mark.parametrize("text,quote,expected", [
+    ("Мне 30 лет.", "мне 30 лет", "Мне 30 лет"),
+    ("Мне 30 лет.", "30 лет", "30 лет"),
+    ("Мне 30 лет.", "Мне 31 год", None),
+    ("Мне 30 лет.", "Мне 30 лет!", None),
+    ("Мне 30 лет.", "   ", None),
+    ("Мне 30 лет. МНЕ 30 ЛЕТ.", "мне 30 лет", None),
+])
+def test_literal_quote_restores_only_case(text, quote, expected):
+    from backend.app.ai.triage_models import literal_quote
+
+    assert literal_quote(text, quote) == expected
+
+
+def test_ollama_restores_source_quote_without_changing_fact(ollama):
+    from uuid import uuid4
+    from backend.app.schemas.models import TranscriptSegment
+
+    _, connection = ollama
+    response = connection.getresponse.return_value.__enter__.return_value
+    response.read.return_value = json.dumps({"message": {"content": json.dumps({
+        "symptoms": [], "numbers": [
+            {"turn": 1, "quote": "мне 30 лет", "code": "age", "value": 30},
+            {"turn": 1, "quote": "Мне 31 год", "code": "age", "value": 31},
+        ], "pressures": [],
+    })}}).encode()
+    turns = [TranscriptSegment(id=uuid4(), speaker="caller", text="Мне 30 лет.", start_ms=0, end_ms=1000)]
+    result = LocalOllama("http://127.0.0.1:11434").extract(turns)
+    assert result.numbers[0].quote == "Мне 30 лет"
+    assert result.numbers[0].value == 30
+    # A nonmatching quote remains unverified; the grounding boundary rejects it.
+    assert result.numbers[1].quote == "Мне 31 год"
+    assert result.numbers[1].quote not in turns[0].text

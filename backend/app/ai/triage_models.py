@@ -1,6 +1,7 @@
 """Local model clients shared by triage and the synthetic evaluation."""
 
 import json
+import re
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Literal
@@ -100,6 +101,21 @@ def extraction_messages(turns: list[TranscriptSegment]) -> list[dict[str, str]]:
     return messages
 
 
+def literal_quote(text: str, quote: str) -> str | None:
+    """Restore a literal source substring when only the case differs."""
+    quote = quote.strip()
+    if not quote:
+        return None
+    if quote in text:
+        return quote
+    # No fuzzy matching, punctuation removal, number conversion or word changes.
+    matches = [
+        match.group() for match in re.finditer(re.escape(quote), text, flags=re.IGNORECASE)
+        if match.group().casefold() == quote.casefold()
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 class LocalOllama:
     def __init__(self, base_url: str, model: str = "qwen2.5:3b-instruct", timeout_seconds: float = 5):
         parts = urlsplit(base_url)
@@ -131,10 +147,16 @@ class LocalOllama:
             if payload.get("done_reason") == "length":
                 raise AIUnavailable("Local fact model exceeded output token limit")
 
-            return Observations.model_validate_json(
+            observations = Observations.model_validate_json(
                 payload["message"]["content"],
                 strict=True,
-)
+            )
+            for item in observations.items:
+                if item.turn <= len(turns):
+                    original = literal_quote(turns[item.turn - 1].text, item.quote)
+                    if original is not None:
+                        item.quote = original
+            return observations
         except (OSError, HTTPException, ValueError, KeyError, TypeError):
             raise AIUnavailable("Local fact model did not return valid data") from None
         finally:
